@@ -54,6 +54,8 @@
   .c-hero.photo-empty .meta { color: #6a7280; }
   .c-hero .add { position: absolute; top: 14px; right: 16px; font-size: 13px; }
 
+  .season-note { background: #e8f0fb; color: #23466e; border-radius: 9px; padding: 9px 12px; font-size: 13px; margin: 0 0 14px; }
+
   /* ---------- Variant A: icon tiles ---------- */
   .a-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .a-tile { border-radius: 10px; padding: 10px 6px 8px; text-align: center; font-size: 12px; position: relative; min-height: 78px; }
@@ -101,6 +103,7 @@
   .switcher button { background: #333; color: #fff; border: 0; border-radius: 50%; width: 34px; height: 34px; font-size: 16px; cursor: pointer; }
   .switcher button:hover { background: #555; }
   .switcher select { font: inherit; font-size: 13px; background: #333; color: #fff; border: 0; border-radius: 999px; padding: 7px 10px; margin-left: 4px; max-width: 180px; }
+  .switcher button.today { width: auto; border-radius: 999px; padding: 0 12px; font-size: 13px; }
   .switcher .label { padding: 0 12px; white-space: nowrap; font-weight: 600; }
   .state {
     position: fixed; left: 16px; bottom: 16px; z-index: 2000; background: rgba(17,17,17,.88); color: #d7f5d0;
@@ -118,6 +121,7 @@
   <span class="label" id="vlabel"></span>
   <button id="next" title="Next variant (→)">›</button>
   <select id="picker" title="Sample Place"></select>
+  <button id="today" class="today" title="Switch the date between now and mid-July"></button>
 </div>
 
 <script>
@@ -135,28 +139,36 @@ const ATTRS = [
     yes: () => 'Toilet or cafe nearby', no: 'No toilet or cafe nearby', ask: 'Is there a toilet or cafe nearby?', short: 'toilet or cafe' },
   { key: 'transportStop', icon: '🚋', label: 'Transport stop',
     yes: () => 'Transport stop nearby', no: 'No transport stop nearby', ask: 'Is there a tram, bus or metro stop nearby?', short: 'transport stop' },
-  { key: 'season', icon: '📅', label: 'Season',
-    yes: v => v === 'all-year' ? 'Good all year' : v === 'summer' ? 'Summer only' : 'Winter only',
-    no: null, ask: 'Which season does it suit?', short: 'season' },
+  // Season is not stored: it follows from indoor/outdoor (club rule: outdoor meetups May–September).
+  { key: 'season', icon: '📅', label: 'Season', derived: true,
+    yes: v => v === 'all-year' ? 'All year (indoors)' : 'May–September only',
+    no: null, ask: null, short: 'season' },
 ];
+const OUTDOOR_MONTHS = [5, 6, 7, 8, 9];
+const seasonOf = p => p.attrs.indoorOutdoor === 'indoor' ? 'all-year'
+                    : p.attrs.indoorOutdoor === 'outdoor' ? 'summer' : null;
+let today = new Date();
+const inOutdoorSeason = () => OUTDOOR_MONTHS.includes(today.getMonth() + 1);
+const seasonNote = p => p.attrs.season === 'summer' && !inOutdoorSeason()
+  ? `<div class="season-note">❄️ Out of season now — outdoor meetups run May to September.</div>` : '';
 
 const PLACES = [
   { id: 'oodi', name: 'Oodi Central Library', at: [60.1738, 24.9381], lastVisit: '2026-10-11', visits: 4,
     description: 'Big windows over Kansalaistori. Third floor has tables and a view.',
     photo: 'linear-gradient(160deg, #cfd8de 0 35%, #8a6a4c 35% 70%, #4b4f55 70%)',
-    attrs: { indoorOutdoor: 'indoor', rainShelter: true, seating: true, toiletOrCafe: true, transportStop: true, season: 'all-year' } },
+    attrs: { indoorOutdoor: 'indoor', rainShelter: true, seating: true, toiletOrCafe: true, transportStop: true } },
   { id: 'kaivopuisto', name: 'Kaivopuisto shore', at: [60.1565, 24.9550], lastVisit: '2025-08-23', visits: 2,
     description: 'View to the sea fortress islands. Windy.',
     photo: 'linear-gradient(180deg, #9cc6e4 0 45%, #3f7fa6 45% 70%, #8a9a6a 70%)',
-    attrs: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true, season: 'summer' } },
+    attrs: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true } },
   { id: 'senaatintori', name: 'Senate Square', at: [60.1694, 24.9525], lastVisit: '2024-06-15', visits: 3,
     description: '',
     photo: 'linear-gradient(180deg, #a9c4dc 0 30%, #e9e4d6 30% 75%, #8d8a80 75%)',
-    attrs: { indoorOutdoor: 'outdoor', rainShelter: false, seating: false, toiletOrCafe: null, transportStop: null, season: null } },
+    attrs: { indoorOutdoor: 'outdoor', rainShelter: false, seating: false, toiletOrCafe: null, transportStop: null } },
   { id: 'hakaniemi', name: 'Hakaniemi Market Hall', at: [60.1795, 24.9510], lastVisit: '2023-02-04', visits: 1,
     description: '(imported from the WhatsApp export)',
     photo: null,
-    attrs: { indoorOutdoor: null, rainShelter: null, seating: null, toiletOrCafe: null, transportStop: null, season: null } },
+    attrs: { indoorOutdoor: null, rainShelter: null, seating: null, toiletOrCafe: null, transportStop: null } },
 ];
 
 // ---------- variants ----------
@@ -175,7 +187,7 @@ const fmt = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month
 const VARIANTS = {
   A: {
     name: 'Icon tiles',
-    render: p => photo(p, 'a-photo') + head(p) + `
+    render: p => photo(p, 'a-photo') + head(p) + seasonNote(p) + `
       <div class="a-grid">
         ${ATTRS.map(a => {
           const v = p.attrs[a.key], s = state(v);
@@ -192,8 +204,8 @@ const VARIANTS = {
     name: 'Known first, unknown grouped',
     render: p => {
       const known = ATTRS.filter(a => state(p.attrs[a.key]) !== 'unknown');
-      const unknown = ATTRS.filter(a => state(p.attrs[a.key]) === 'unknown');
-      return `<div class="b-headrow">${p.photo ? photo(p, 'b-thumb') : photo(p, 'b-thumb', '<span><b>📷</b>Add</span>')}<div>${head(p)}</div></div>` + `
+      const unknown = ATTRS.filter(a => !a.derived && state(p.attrs[a.key]) === 'unknown');
+      return `<div class="b-headrow">${p.photo ? photo(p, 'b-thumb') : photo(p, 'b-thumb', '<span><b>📷</b>Add</span>')}<div>${head(p)}</div></div>` + seasonNote(p) + `
         <div class="section-title">What we know</div>
         ${known.length ? known.map(a => {
           const v = p.attrs[a.key], s = state(v);
@@ -201,7 +213,7 @@ const VARIANTS = {
             <span class="b-label">${a.label}</span><span class="b-value">${typeof v === 'string' ? a.yes(v) : s === 'yes' ? 'Yes' : 'No'}</span></div>`;
         }).join('') : '<div class="b-empty">Nothing yet.</div>'}
         ${unknown.length ? `
-          <div class="section-title">Not known yet (${unknown.length} of 6)</div>
+          <div class="section-title">Not known yet (${unknown.length} of 5)</div>
           <div class="b-unknown-box">
             <p>Been there? Fill in what you remember — one answer is enough.</p>
             ${unknown.map(a => `<div class="b-unk-row">${a.label}<button class="b-btn" onclick="stub('${a.key}')">I know</button></div>`).join('')}
@@ -213,13 +225,13 @@ const VARIANTS = {
     name: 'Sentences + questions',
     render: p => {
       const known = ATTRS.filter(a => state(p.attrs[a.key]) !== 'unknown');
-      const unknown = ATTRS.filter(a => state(p.attrs[a.key]) === 'unknown');
+      const unknown = ATTRS.filter(a => !a.derived && state(p.attrs[a.key]) === 'unknown');
       const facts = known.map(a => {
         const v = p.attrs[a.key];
         return state(v) === 'no' ? `<span class="no">${a.no}</span>` : a.yes(v);
       });
       const heroInner = `<div>${head(p)}</div>` + (p.photo ? '' : '<span class="add">📷 No photo yet — add one</span>');
-      return photo(p, 'c-hero', heroInner) + `
+      return photo(p, 'c-hero', heroInner) + seasonNote(p) + `
         ${facts.length ? `<p class="c-facts">${facts.join('. ')}.</p>`
                        : `<p class="c-none">We don't know anything about this place yet.</p>`}
         ${desc(p)}
@@ -240,13 +252,16 @@ let place = PLACES.find(p => p.id === params.get('place')) || PLACES[2];
 function stub(key) { alert(`Prototype: would open an edit form for "${key}". Nothing is saved.`); }
 
 function render() {
-  document.getElementById('panel').innerHTML = VARIANTS[variant].render(place);
+  const view = { ...place, attrs: { ...place.attrs, season: seasonOf(place) } };
+  document.getElementById('panel').innerHTML = VARIANTS[variant].render(view);
+  document.getElementById('today').textContent = 'Today: ' + today.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   document.getElementById('vlabel').textContent = `${variant} (${VARIANTS[variant].name})`;
   const counts = { yes: 0, no: 0, unknown: 0 };
-  ATTRS.forEach(a => counts[state(place.attrs[a.key])]++);
+  ATTRS.filter(a => !a.derived).forEach(a => counts[state(place.attrs[a.key])]++);
   document.getElementById('state').textContent =
-    `variant: ${variant}\nplace:   ${place.id}\n` +
-    ATTRS.map(a => `${a.key.padEnd(14)} ${JSON.stringify(place.attrs[a.key])}`).join('\n') +
+    `variant: ${variant}\nplace:   ${place.id}\ntoday:   ${today.toISOString().slice(0, 10)}` +
+    ` (outdoor season: ${inOutdoorSeason() ? 'yes' : 'no'})\n` +
+    ATTRS.map(a => `${a.key.padEnd(14)} ${JSON.stringify(view.attrs[a.key])}${a.derived ? '  (derived)' : ''}`).join('\n') +
     `\nphoto          ${place.photo ? '"…"' : 'null'}` +
     `\n— yes ${counts.yes} · no ${counts.no} · unknown ${counts.unknown}`;
   const u = new URL(location.href);
@@ -262,6 +277,12 @@ function cycle(step) {
 }
 document.getElementById('prev').onclick = () => cycle(-1);
 document.getElementById('next').onclick = () => cycle(1);
+const realToday = new Date();
+document.getElementById('today').onclick = e => {
+  today = today === realToday ? new Date(realToday.getFullYear(), 6, 15) : realToday;
+  render(); e.currentTarget.blur();
+};
+today = realToday;
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, textarea, select, [contenteditable]')) return;
   if (e.key === 'ArrowLeft') cycle(-1);
