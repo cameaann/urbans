@@ -1,0 +1,264 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Lives only on branch prototype/place-attributes-ui.
+
+  Question: how should a Place card show its six attributes when each one can be
+  yes / no / not known yet (ADR-0004)? Can a reader tell "no" from "unknown" at a glance?
+
+  Three variants of the Place card, switchable via ?variant=A|B|C, on a stand-alone
+  page with a real Leaflet + OSM map behind it (there is no Next.js app yet, so this
+  is a single HTML file instead of a route). Pick a sample Place by clicking a marker
+  or with ?place=<id>. Sample Places are made up for the prototype.
+
+  Run: double-click this file (needs internet for the map tiles).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · Place attributes</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d2430; }
+  #map { position: fixed; inset: 0; }
+  .panel {
+    position: fixed; top: 16px; right: 16px; bottom: 80px; width: 380px; max-width: calc(100vw - 32px);
+    background: #fff; border-radius: 14px; box-shadow: 0 6px 30px rgba(0,0,0,.18);
+    overflow: auto; z-index: 1000; padding: 20px;
+  }
+  @media (max-width: 640px) {
+    .panel { top: auto; left: 8px; right: 8px; width: auto; max-height: 62vh; bottom: 72px; }
+  }
+  .panel h1 { font-size: 21px; margin: 0 0 2px; }
+  .meta { color: #6a7280; font-size: 13px; margin-bottom: 14px; }
+  .desc { margin: 14px 0 0; color: #3a4250; }
+  .section-title { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #6a7280; margin: 18px 0 8px; font-weight: 600; }
+
+  /* ---------- Variant A: icon tiles ---------- */
+  .a-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .a-tile { border-radius: 10px; padding: 10px 6px 8px; text-align: center; font-size: 12px; position: relative; min-height: 78px; }
+  .a-tile .ic { font-size: 24px; display: block; margin-bottom: 4px; }
+  .a-yes { background: #e3f4e8; color: #1c5a2f; }
+  .a-no { background: #f1f2f4; color: #6a7280; }
+  .a-no .ic { filter: grayscale(1); opacity: .55; position: relative; }
+  .a-no .ic::after { content: ""; position: absolute; left: 50%; top: 50%; width: 34px; height: 2.5px; background: #b4383a; transform: translate(-50%,-50%) rotate(-35deg); border-radius: 2px; }
+  .a-unk { border: 2px dashed #c3c8d0; color: #8a919c; background: #fff; }
+  .a-unk .ic { filter: grayscale(1); opacity: .3; }
+  .a-unk .q { position: absolute; top: 4px; right: 6px; font-weight: 700; color: #8a919c; font-size: 14px; }
+  .a-legend { display: flex; gap: 14px; font-size: 12px; color: #6a7280; margin-top: 10px; flex-wrap: wrap; }
+  .a-legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; }
+  .a-legend .ly::before { background: #e3f4e8; }
+  .a-legend .ln::before { background: #f1f2f4; }
+  .a-legend .lu::before { border: 2px dashed #c3c8d0; }
+
+  /* ---------- Variant B: grouped list ---------- */
+  .b-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid #eef0f3; }
+  .b-mark { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; }
+  .b-yes .b-mark { background: #1f8a4c; color: #fff; }
+  .b-no .b-mark { background: #b4383a; color: #fff; }
+  .b-label { flex: 1; }
+  .b-value { font-weight: 600; }
+  .b-unknown-box { background: #f7f8fa; border-radius: 10px; padding: 12px 14px; }
+  .b-unknown-box p { margin: 0 0 8px; color: #6a7280; font-size: 13px; }
+  .b-unk-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; color: #4a5260; }
+  .b-btn { font: inherit; font-size: 13px; border: 1px solid #c3c8d0; background: #fff; border-radius: 7px; padding: 3px 10px; cursor: pointer; }
+  .b-empty { color: #6a7280; font-style: italic; }
+
+  /* ---------- Variant C: sentences ---------- */
+  .c-facts { font-size: 17px; line-height: 1.55; margin: 0; }
+  .c-facts .no { color: #b4383a; }
+  .c-ask { margin-top: 18px; border-top: 1px solid #eef0f3; padding-top: 14px; }
+  .c-ask h3 { font-size: 15px; margin: 0 0 8px; }
+  .c-chip { display: inline-block; margin: 0 6px 8px 0; padding: 6px 11px; border-radius: 999px; border: 1.5px dashed #9aa1ac; color: #3a4250; font-size: 13px; background: #fff; cursor: pointer; }
+  .c-none { color: #6a7280; font-style: italic; }
+
+  /* ---------- prototype chrome (not part of the design) ---------- */
+  .switcher {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 2000;
+    display: flex; align-items: center; gap: 6px; background: #111; color: #fff;
+    border-radius: 999px; padding: 6px; box-shadow: 0 4px 18px rgba(0,0,0,.35); font-size: 14px;
+  }
+  .switcher button { background: #333; color: #fff; border: 0; border-radius: 50%; width: 34px; height: 34px; font-size: 16px; cursor: pointer; }
+  .switcher button:hover { background: #555; }
+  .switcher select { font: inherit; font-size: 13px; background: #333; color: #fff; border: 0; border-radius: 999px; padding: 7px 10px; margin-left: 4px; max-width: 180px; }
+  .switcher .label { padding: 0 12px; white-space: nowrap; font-weight: 600; }
+  .state {
+    position: fixed; left: 16px; bottom: 16px; z-index: 2000; background: rgba(17,17,17,.88); color: #d7f5d0;
+    font: 11px/1.4 ui-monospace, Consolas, monospace; padding: 8px 10px; border-radius: 8px; max-width: 290px; white-space: pre;
+  }
+  @media (max-width: 640px) { .state { display: none; } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel" id="panel"></div>
+<pre class="state" id="state"></pre>
+<div class="switcher">
+  <button id="prev" title="Previous variant (←)">‹</button>
+  <span class="label" id="vlabel"></span>
+  <button id="next" title="Next variant (→)">›</button>
+  <select id="picker" title="Sample Place"></select>
+</div>
+
+<script>
+// ---------- data: six attributes, each independently nullable (ADR-0004) ----------
+// indoorOutdoor and season are not booleans: null | one of the listed values.
+const ATTRS = [
+  { key: 'indoorOutdoor', icon: '🏛️', label: 'Indoor / outdoor',
+    yes: v => v === 'indoor' ? 'Indoor' : v === 'outdoor' ? 'Outdoor' : 'Indoor and outdoor',
+    no: null, ask: 'Is it indoor or outdoor?', short: 'indoor or outdoor' },
+  { key: 'rainShelter', icon: '☂️', label: 'Rain shelter',
+    yes: () => 'Rain shelter', no: 'No rain shelter', ask: 'Is there shelter from rain?', short: 'rain shelter' },
+  { key: 'seating', icon: '🪑', label: 'Somewhere to sit',
+    yes: () => 'Somewhere to sit', no: 'Nowhere to sit', ask: 'Is there somewhere to sit?', short: 'seating' },
+  { key: 'toiletOrCafe', icon: '☕', label: 'Toilet or cafe nearby',
+    yes: () => 'Toilet or cafe nearby', no: 'No toilet or cafe nearby', ask: 'Is there a toilet or cafe nearby?', short: 'toilet or cafe' },
+  { key: 'transportStop', icon: '🚋', label: 'Transport stop',
+    yes: () => 'Transport stop nearby', no: 'No transport stop nearby', ask: 'Is there a tram, bus or metro stop nearby?', short: 'transport stop' },
+  { key: 'season', icon: '📅', label: 'Season',
+    yes: v => v === 'all-year' ? 'Good all year' : v === 'summer' ? 'Summer only' : 'Winter only',
+    no: null, ask: 'Which season does it suit?', short: 'season' },
+];
+
+const PLACES = [
+  { id: 'oodi', name: 'Oodi Central Library', at: [60.1738, 24.9381], lastVisit: '2026-10-11', visits: 4,
+    description: 'Big windows over Kansalaistori. Third floor has tables and a view.',
+    attrs: { indoorOutdoor: 'indoor', rainShelter: true, seating: true, toiletOrCafe: true, transportStop: true, season: 'all-year' } },
+  { id: 'kaivopuisto', name: 'Kaivopuisto shore', at: [60.1565, 24.9550], lastVisit: '2025-08-23', visits: 2,
+    description: 'View to the sea fortress islands. Windy.',
+    attrs: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true, season: 'summer' } },
+  { id: 'senaatintori', name: 'Senate Square', at: [60.1694, 24.9525], lastVisit: '2024-06-15', visits: 3,
+    description: '',
+    attrs: { indoorOutdoor: 'outdoor', rainShelter: false, seating: false, toiletOrCafe: null, transportStop: null, season: null } },
+  { id: 'hakaniemi', name: 'Hakaniemi Market Hall', at: [60.1795, 24.9510], lastVisit: '2023-02-04', visits: 1,
+    description: '(imported from the WhatsApp export)',
+    attrs: { indoorOutdoor: null, rainShelter: null, seating: null, toiletOrCafe: null, transportStop: null, season: null } },
+];
+
+// ---------- variants ----------
+const state = v => v === null || v === undefined ? 'unknown' : (v === false ? 'no' : 'yes');
+const textFor = (a, v) => state(v) === 'yes' ? a.yes(v) : a.no;
+const head = p => `
+  <h1>${p.name}</h1>
+  <div class="meta">${p.visits} visit${p.visits === 1 ? '' : 's'} · last ${fmt(p.lastVisit)}</div>`;
+const desc = p => p.description ? `<p class="desc">${p.description}</p>` : '';
+const fmt = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+const VARIANTS = {
+  A: {
+    name: 'Icon tiles',
+    render: p => head(p) + `
+      <div class="a-grid">
+        ${ATTRS.map(a => {
+          const v = p.attrs[a.key], s = state(v);
+          const text = s === 'unknown' ? a.label : textFor(a, v);
+          return `<div class="a-tile a-${s === 'unknown' ? 'unk' : s}" title="${s === 'unknown' ? 'Not known yet: ' + a.label : text}">
+            ${s === 'unknown' ? '<span class="q">?</span>' : ''}
+            <span class="ic">${a.icon}</span>${text}</div>`;
+        }).join('')}
+      </div>
+      <div class="a-legend"><span class="ly">yes</span><span class="ln">no</span><span class="lu">not known yet</span></div>
+      ${desc(p)}`,
+  },
+  B: {
+    name: 'Known first, unknown grouped',
+    render: p => {
+      const known = ATTRS.filter(a => state(p.attrs[a.key]) !== 'unknown');
+      const unknown = ATTRS.filter(a => state(p.attrs[a.key]) === 'unknown');
+      return head(p) + `
+        <div class="section-title">What we know</div>
+        ${known.length ? known.map(a => {
+          const v = p.attrs[a.key], s = state(v);
+          return `<div class="b-row b-${s}"><span class="b-mark">${s === 'yes' ? '✓' : '✕'}</span>
+            <span class="b-label">${a.label}</span><span class="b-value">${typeof v === 'string' ? a.yes(v) : s === 'yes' ? 'Yes' : 'No'}</span></div>`;
+        }).join('') : '<div class="b-empty">Nothing yet.</div>'}
+        ${unknown.length ? `
+          <div class="section-title">Not known yet (${unknown.length} of 6)</div>
+          <div class="b-unknown-box">
+            <p>Been there? Fill in what you remember — one answer is enough.</p>
+            ${unknown.map(a => `<div class="b-unk-row">${a.label}<button class="b-btn" onclick="stub('${a.key}')">I know</button></div>`).join('')}
+          </div>` : ''}
+        ${desc(p)}`;
+    },
+  },
+  C: {
+    name: 'Sentences + questions',
+    render: p => {
+      const known = ATTRS.filter(a => state(p.attrs[a.key]) !== 'unknown');
+      const unknown = ATTRS.filter(a => state(p.attrs[a.key]) === 'unknown');
+      const facts = known.map(a => {
+        const v = p.attrs[a.key];
+        return state(v) === 'no' ? `<span class="no">${a.no}</span>` : a.yes(v);
+      });
+      return head(p) + `
+        ${facts.length ? `<p class="c-facts">${facts.join('. ')}.</p>`
+                       : `<p class="c-none">We don't know anything about this place yet.</p>`}
+        ${desc(p)}
+        ${unknown.length ? `
+          <div class="c-ask"><h3>Can you help? We don't know yet:</h3>
+            ${unknown.map(a => `<span class="c-chip" onclick="stub('${a.key}')">${a.ask}</span>`).join('')}
+          </div>` : ''}`;
+    },
+  },
+};
+const KEYS = Object.keys(VARIANTS);
+
+// ---------- wiring ----------
+const params = new URLSearchParams(location.search);
+let variant = KEYS.includes(params.get('variant')) ? params.get('variant') : 'A';
+let place = PLACES.find(p => p.id === params.get('place')) || PLACES[2];
+
+function stub(key) { alert(`Prototype: would open an edit form for "${key}". Nothing is saved.`); }
+
+function render() {
+  document.getElementById('panel').innerHTML = VARIANTS[variant].render(place);
+  document.getElementById('vlabel').textContent = `${variant} (${VARIANTS[variant].name})`;
+  const counts = { yes: 0, no: 0, unknown: 0 };
+  ATTRS.forEach(a => counts[state(place.attrs[a.key])]++);
+  document.getElementById('state').textContent =
+    `variant: ${variant}\nplace:   ${place.id}\n` +
+    ATTRS.map(a => `${a.key.padEnd(14)} ${JSON.stringify(place.attrs[a.key])}`).join('\n') +
+    `\n— yes ${counts.yes} · no ${counts.no} · unknown ${counts.unknown}`;
+  const u = new URL(location.href);
+  u.searchParams.set('variant', variant);
+  u.searchParams.set('place', place.id);
+  history.replaceState(null, '', u);
+  markers.forEach(({ p, m }) => m.setOpacity(p === place ? 1 : 0.55));
+  picker.value = place.id;
+}
+function cycle(step) {
+  variant = KEYS[(KEYS.indexOf(variant) + step + KEYS.length) % KEYS.length];
+  render();
+}
+document.getElementById('prev').onclick = () => cycle(-1);
+document.getElementById('next').onclick = () => cycle(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') cycle(-1);
+  if (e.key === 'ArrowRight') cycle(1);
+});
+
+const picker = document.getElementById('picker');
+picker.innerHTML = PLACES.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+picker.onchange = () => { place = PLACES.find(p => p.id === picker.value); render(); };
+
+let markers = [];
+if (window.L) {
+  const map = L.map('map', { zoomControl: false, keyboard: false }).setView([60.167, 24.945], 14);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors',
+  }).addTo(map);
+  markers = PLACES.map(p => {
+    const m = L.marker(p.at, { title: p.name }).addTo(map);
+    m.on('click', () => { place = p; render(); });
+    return { p, m };
+  });
+} else {
+  document.getElementById('map').style.background = '#dfe6dc';
+}
+render();
+</script>
+</body>
+</html>
