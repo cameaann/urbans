@@ -34,3 +34,7 @@ coverage/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# WhatsApp export — holds club members phone numbers and messages (ADR-0006)
+*_chat.txt
+whatsapp-export/
