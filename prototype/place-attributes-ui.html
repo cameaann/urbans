@@ -24,7 +24,7 @@
   body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d2430; }
   #map { position: fixed; inset: 0; }
   .panel {
-    position: fixed; top: 16px; right: 16px; bottom: 80px; width: 380px; max-width: calc(100vw - 32px);
+    position: fixed; top: 16px; right: 16px; bottom: 80px; width: 440px; max-width: calc(100vw - 32px);
     background: #fff; border-radius: 14px; box-shadow: 0 6px 30px rgba(0,0,0,.18);
     overflow: auto; z-index: 1000; padding: 20px;
   }
@@ -41,18 +41,9 @@
   .photo .ph-tag { position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: rgba(255,255,255,.85); }
   .photo-empty { border: 2px dashed #c3c8d0; background: #f7f8fa; color: #6a7280; display: grid; place-items: center; text-align: center; font-size: 13px; cursor: pointer; }
   .photo-empty b { display: block; font-size: 22px; color: #9aa1ac; }
-  .a-photo { margin: -20px -20px 16px; height: 200px; border-radius: 14px 14px 0 0; }
-  .b-headrow { display: flex; gap: 12px; align-items: flex-start; }
-  .b-headrow > div:last-child { flex: 1; }
-  .b-thumb { width: 92px; height: 92px; flex: none; }
-  .c-hero { margin: -20px -20px 16px; height: 260px; border-radius: 14px 14px 0 0; display: flex; align-items: flex-end; padding: 16px 20px; }
-  .c-hero::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(transparent 40%, rgba(0,0,0,.6)); }
-  .c-hero h1, .c-hero .meta { position: relative; color: #fff; }
-  .c-hero.photo-empty { display: flex; align-items: flex-end; text-align: left; }
-  .c-hero.photo-empty::before { display: none; }
-  .c-hero.photo-empty h1 { color: #1d2430; }
-  .c-hero.photo-empty .meta { color: #6a7280; }
-  .c-hero .add { position: absolute; top: 14px; right: 16px; font-size: 13px; }
+  .top-photo { margin: -20px -20px 16px; height: 300px; border-radius: 14px 14px 0 0; }
+  .top-photo.photo-empty { height: 140px; }
+  @media (max-width: 640px) { .top-photo { height: 220px; } }
 
   .season-note { background: #e8f0fb; color: #23466e; border-radius: 9px; padding: 9px 12px; font-size: 13px; margin: 0 0 14px; }
 
@@ -181,13 +172,15 @@ const head = p => `
 const photo = (p, cls, inner = '') => p.photo
   ? `<div class="photo ${cls}" style="background-image:${p.photo}">${inner}<span class="ph-tag">photo</span></div>`
   : `<div class="photo photo-empty ${cls}" onclick="stub('photo')">${inner || '<span><b>📷</b>No photo yet — add one</span>'}</div>`;
+// Shared top of every variant: a large photo, then the name and visit line under it.
+const cardTop = p => photo(p, 'top-photo') + head(p);
 const desc = p => p.description ? `<p class="desc">${p.description}</p>` : '';
 const fmt = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const VARIANTS = {
   A: {
     name: 'Icon tiles',
-    render: p => photo(p, 'a-photo') + head(p) + seasonNote(p) + `
+    render: p => cardTop(p) + seasonNote(p) + `
       <div class="a-grid">
         ${ATTRS.map(a => {
           const v = p.attrs[a.key], s = state(v);
@@ -205,7 +198,7 @@ const VARIANTS = {
     render: p => {
       const known = ATTRS.filter(a => state(p.attrs[a.key]) !== 'unknown');
       const unknown = ATTRS.filter(a => !a.derived && state(p.attrs[a.key]) === 'unknown');
-      return `<div class="b-headrow">${p.photo ? photo(p, 'b-thumb') : photo(p, 'b-thumb', '<span><b>📷</b>Add</span>')}<div>${head(p)}</div></div>` + seasonNote(p) + `
+      return cardTop(p) + seasonNote(p) + `
         <div class="section-title">What we know</div>
         ${known.length ? known.map(a => {
           const v = p.attrs[a.key], s = state(v);
@@ -230,8 +223,7 @@ const VARIANTS = {
         const v = p.attrs[a.key];
         return state(v) === 'no' ? `<span class="no">${a.no}</span>` : a.yes(v);
       });
-      const heroInner = `<div>${head(p)}</div>` + (p.photo ? '' : '<span class="add">📷 No photo yet — add one</span>');
-      return photo(p, 'c-hero', heroInner) + seasonNote(p) + `
+      return cardTop(p) + seasonNote(p) + `
         ${facts.length ? `<p class="c-facts">${facts.join('. ')}.</p>`
                        : `<p class="c-none">We don't know anything about this place yet.</p>`}
         ${desc(p)}
