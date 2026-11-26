@@ -1,6 +1,6 @@
 # ADR-0004: Place attributes are nullable per attribute
 
-- **Status:** accepted
+- **Status:** accepted, amended by [ADR-0007](0007-season-derived-from-indoor-outdoor.md) (season is derived, five attributes remain)
 - **Date:** 2026-11-26
 
 ## Context

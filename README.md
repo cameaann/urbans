@@ -23,7 +23,7 @@ place plus date.
 
 Deliberately deferred: meetups and announcements, the sketch gallery, and
 organizer tools (filtering places, assembling an announcement, a page for
-newcomers). A Place carries six structured attributes from the start, so the
+newcomers). A Place carries five structured attributes from the start, so the
 filter is nearly free to add later.
 
 ## Stack

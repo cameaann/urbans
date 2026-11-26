@@ -32,7 +32,7 @@ place names and dates, with no member names, phone numbers or message text.
 
 - The map opens with real history instead of nothing, and "where haven't we been
   for a while" works from day one.
-- The import yields names and dates only. The six attributes from
+- The import yields names and dates only. The Place attributes from
   [ADR-0004](0004-nullable-place-attributes.md) stay `null` and get filled in by
   hand, which is precisely why they are nullable.
 - Parsing years of informal announcements is a natural task for an agent and
