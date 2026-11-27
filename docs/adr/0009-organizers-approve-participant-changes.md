@@ -33,7 +33,7 @@ then rename an approved Place, change its attributes or replace its image.
   - an edit to an approved Place — name, point, description, Place attributes
     (a **pending edit**);
   - a new or replacement Place image (a **pending image**);
-  - a new Visit (a **pending Visit**).
+  - a new Past meetup (a **pending Past meetup**).
 - Until approved, a submission is visible only to its author and to Organizers.
   The public map, Place pages and link previews show only approved data. The
   author sees their own submissions marked "waiting for approval".
@@ -46,7 +46,7 @@ then rename an approved Place, change its attributes or replace its image.
   it (a rejected Place is deleted with its image). There is no reason or
   message to the author in this version.
 - **Organizers act without approval**: what they add or change is applied at
-  once. Places and Visits loaded by the seed are approved.
+  once. Places and Past meetups loaded by the seed are approved.
 - The author may change their own submission while it waits.
 - The approving role is the existing **Organizer**. Several people can be
   Organizers; any one of them may approve or reject any submission. There is no
@@ -65,5 +65,5 @@ then rename an approved Place, change its attributes or replace its image.
 - Contributing one attribute is still one small action for the Participant;
   it just becomes public later.
 - The data model has to keep submissions apart from approved data: a status on
-  Places and Visits, and separate records for pending edits and pending images.
+  Places and Past meetups, and separate records for pending edits and pending images.
 - The Organizer role is assigned by hand in the database in this version.

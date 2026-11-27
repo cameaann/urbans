@@ -20,7 +20,7 @@ repository is public.
 ## Decision
 
 Seed the library from the **WhatsApp export**, parsed by an agent into a draft
-list of Places and Visit dates for human review. Use the Instagram export only
+list of Places and Past meetup dates for human review. Use the Instagram export only
 if access to the club account exists; don't chase it.
 
 The export file **never enters the repository**. It stays in a local directory

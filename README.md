@@ -18,7 +18,7 @@ writing an announcement, and not losing newcomers.
 
 ## First version
 
-In scope: the map, the Place library (add, edit, view), and a Visit record of
+In scope: the map, the Place library (add, edit, view), and a Past meetup record of
 place plus date.
 
 Deliberately deferred: meetups and announcements, the sketch gallery, and

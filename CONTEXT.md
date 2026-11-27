@@ -61,11 +61,15 @@ schema and UI copy; don't drift to the synonyms listed as avoided.
   not a fact about a Place: outside it the club meets indoors only. A Place's
   season is derived from `indoor/outdoor` and is not stored — see
   [ADR-0007](docs/adr/0007-season-derived-from-indoor-outdoor.md).
-- **Visit** — a record that the club sketched at a Place on a given date. Has an
-  optional `instagramUrl`. A Visit is history, not a plan.
-  _Avoid: Session, Event._
+- **Past meetup** — a record that the club sketched at a Place on a given
+  date. Has an optional `instagramUrl`. History, not a plan: most Past meetups
+  come from the WhatsApp import and have no announcement. The same name is
+  used in the UI, code, schema (`past_meetups`) and tests. When Meetups
+  arrive, they stay a separate thing; how a held Meetup relates to a Past
+  meetup is decided then.
+  _Avoid: Visit, Session, Event._
 - **Participant** — a signed-in person. May add Places, edit them, add a Place
-  image and add Visits; every one of these is a submission that waits for an
+  image and add Past meetups; every one of these is a submission that waits for an
   Organizer's approval.
 - **Organizer** — a Participant who also runs meetups and approves or rejects
   submissions. Acts without approval. There can be several. Will later get
@@ -73,7 +77,7 @@ schema and UI copy; don't drift to the synonyms listed as avoided.
   _Avoid: Admin, Moderator._
 - **Submission** — something a Participant added or changed that no Organizer
   has approved yet: a pending Place, a pending edit to an approved Place, a
-  pending image, or a pending Visit. Seen only by its author and Organizers —
+  pending image, or a pending Past meetup. Seen only by its author and Organizers —
   see [ADR-0009](docs/adr/0009-organizers-approve-participant-changes.md).
 
 Deferred terms, named here so they aren't reinvented under other names when
@@ -87,7 +91,7 @@ drawing, by an author, tied to a Place and optionally to a Meetup).
   must never meet a signup wall — losing newcomers is one of the pains the app
   exists to fix.
 - **Login gates writes only**: adding or editing a Place (its image included),
-  adding a Visit. Registration is open to anyone.
+  adding a Past meetup. Registration is open to anyone.
 - Two roles: Participant and Organizer. Everything a Participant adds or
   changes is a submission that becomes public only when an Organizer approves
   it; what Organizers do applies at once — see
@@ -103,7 +107,7 @@ In:
 - the Place library: add, edit, view, and Organizers approving submissions
 - one Place image per Place, with its author and the author's consent
   ([ADR-0008](docs/adr/0008-one-image-per-place.md))
-- the Visit record (place + date), because the WhatsApp import produces exactly
+- the Past meetup record (place + date), because the WhatsApp import produces exactly
   these pairs and they power "where haven't we been for a while"
 
 Out, deliberately, for later:
@@ -111,7 +115,7 @@ Out, deliberately, for later:
 - Meetups and announcements
 - the Sketch gallery — many drawings per Place and per Meetup. It is the least
   connected to the organizers' pain. Storage, upload and the consent step arrive
-  earlier with the Place image and get reused here. `Visit.instagramUrl` keeps
+  earlier with the Place image and get reused here. A Past meetup's `instagramUrl` keeps
   links to drawings from being lost in the meantime.
 - organizer tools: picking a place by filter, assembling an announcement, a
   permanent page for newcomers. A filter over the five attributes is nearly free

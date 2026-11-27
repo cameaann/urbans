@@ -23,7 +23,7 @@ Instagram posts?
 **No integrations.** The app provides a button that copies a prepared English
 announcement, including the link, for a human to paste wherever it belongs.
 
-The gallery, when it exists, does **not** import from Instagram. A Visit (and
+The gallery, when it exists, does **not** import from Instagram. A Past meetup (and
 later a Sketch) carries an optional `instagramUrl` instead.
 
 ## Consequences
