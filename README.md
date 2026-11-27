@@ -12,9 +12,29 @@ The map of places is the core. The people it is built for first are the
 **organizers**: there are few of them, and every meetup means picking a place,
 writing an announcement, and not losing newcomers.
 
-> Status: design settled, no application code yet. See
-> [`CONTEXT.md`](CONTEXT.md) for the domain and
+> Status: first version in progress — approved Places on a map, each with its
+> own page. See [`CONTEXT.md`](CONTEXT.md) for the domain and
 > [`docs/adr/`](docs/adr/) for the decisions and what was rejected.
+
+## Running locally
+
+Needs Node.js and Docker (for the local Supabase).
+
+```sh
+npm install
+npm run db:start        # local Supabase on ports 55420–55429; applies migrations and supabase/seed.sql
+cp .env.example .env.local
+npx supabase status     # copy "API URL" and the anon key into .env.local
+npm run dev             # http://localhost:3000
+```
+
+- `npm test` runs the tests against the running local Supabase.
+- `npm run typecheck` checks types.
+- `npm run db:reset` re-applies migrations and the development seed.
+- `npm run db:stop` stops the local Supabase.
+
+The local Supabase uses ports 55420–55429 rather than the CLI's defaults, so it
+can run next to another local Supabase project.
 
 ## First version
 
