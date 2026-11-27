@@ -8,8 +8,13 @@ let keys: LocalSupabaseKeys | undefined;
 
 function localKeys(): LocalSupabaseKeys {
   if (!keys) {
-    const out = execSync('npx supabase status -o json', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    keys = JSON.parse(out.slice(out.indexOf('{'))) as LocalSupabaseKeys;
+    let out: string;
+    try {
+      out = execSync('npx supabase status -o json', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (cause) {
+      throw new Error('The local Supabase is not running. Start Docker, then run `npm run db:start`.', { cause });
+    }
+    keys =JSON.parse(out.slice(out.indexOf('{'))) as LocalSupabaseKeys;
   }
   return keys;
 }

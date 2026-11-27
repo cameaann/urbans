@@ -3,35 +3,80 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MapPlace } from '@/lib/place-library';
 
-const HELSINKI: L.LatLngTuple = [60.1699, 24.9384];
+const DEFAULT_VIEW = { center: [60.1699, 24.9384] as L.LatLngTuple, zoom: 12 };
+const VIEW_KEY = 'urbans:map-view';
+
+type View = { center: L.LatLngTuple; zoom: number };
+
+// The reader's last view, so coming back from a Place page keeps their zoom and position.
+function savedView(): View {
+  try {
+    const raw = sessionStorage.getItem(VIEW_KEY);
+    if (raw) {
+      const view = JSON.parse(raw) as View;
+      if (Array.isArray(view.center) && view.center.length === 2 && typeof view.zoom === 'number') return view;
+    }
+  } catch {
+    // Storage unavailable or malformed: fall back to the default view.
+  }
+  return DEFAULT_VIEW;
+}
+
+function saveView(map: L.Map) {
+  const { lat, lng } = map.getCenter();
+  try {
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify({ center: [lat, lng], zoom: map.getZoom() }));
+  } catch {
+    // Not saving the view is harmless.
+  }
+}
 
 export default function LeafletMap({ places }: { places: MapPlace[] }) {
   const container = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<L.Map | null>(null);
   const router = useRouter();
 
+  // The map itself is created once; markers below follow `places`.
   useEffect(() => {
     if (!container.current) return;
-    const map = L.map(container.current).setView(HELSINKI, 12);
+    const view = savedView();
+    const created = L.map(container.current).setView(view.center, view.zoom);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
-
-    for (const place of places) {
-      // Circle markers need no image files, which bundlers tend to break.
-      L.circleMarker([place.latitude, place.longitude], { radius: 9, weight: 2, fillOpacity: 0.8 })
-        .bindTooltip(place.name)
-        .on('click', () => router.push(`/places/${place.id}`))
-        .addTo(map);
-    }
+    }).addTo(created);
+    created.on('moveend', () => saveView(created));
+    setMap(created);
 
     return () => {
-      map.remove();
+      created.remove();
+      setMap(null);
     };
-  }, [places, router]);
+  }, []);
 
-  return <div ref={container} className="map" />;
+  useEffect(() => {
+    if (!map) return;
+    const markers = L.layerGroup().addTo(map);
+    for (const place of places) {
+      // Leaflet inserts string tooltip content as HTML; a text-only element keeps
+      // a Place name from ever being read as markup.
+      const label = document.createElement('span');
+      label.textContent = place.name;
+      // Circle markers need no image files, which bundlers tend to break.
+      L.circleMarker([place.latitude, place.longitude], { radius: 9, weight: 2, fillOpacity: 0.8 })
+        .bindTooltip(label)
+        .on('click', () => router.push(`/places/${place.id}`))
+        .addTo(markers);
+    }
+    return () => {
+      markers.remove();
+    };
+  }, [map, places, router]);
+
+  // The markers are for pointer and touch; the Place list on the page is the
+  // keyboard and screen-reader way to the same Places.
+  return <div ref={container} className="map" role="region" aria-label="Map of Places" />;
 }

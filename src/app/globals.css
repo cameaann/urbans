@@ -24,3 +24,38 @@ body {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Hidden until a keyboard user tabs into it; then it shows over the map. */
+.place-list {
+  position: absolute;
+  top: 0.5rem;
+  left: 3.5rem;
+  z-index: 1000;
+  max-height: calc(100dvh - 1rem);
+  overflow: auto;
+  background: white;
+  border: 1px solid #999;
+  border-radius: 4px;
+  padding: 0.25rem 1rem;
+}
+
+.place-list:not(:focus-within) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.place-list ul {
+  margin: 0;
+  padding-left: 1rem;
+}
+
+.error-page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
