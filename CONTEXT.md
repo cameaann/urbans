@@ -64,21 +64,25 @@ schema and UI copy; don't drift to the synonyms listed as avoided.
 - **Past meetup** — a record that the club sketched at a Place on a given
   date. Has an optional `instagramUrl`. History, not a plan: most Past meetups
   come from the WhatsApp import and have no announcement. The same name is
-  used in the UI, code, schema (`past_meetups`) and tests. When Meetups
-  arrive, they stay a separate thing; how a held Meetup relates to a Past
-  meetup is decided then.
+  used in the UI, code, schema (`past_meetups`) and tests. Past meetups come
+  from the WhatsApp import, from held Meetups (a Meetup becomes a Past meetup by
+  itself once its date has passed), and from an Organizer adding one by hand.
+  Participants do not add them; an Organizer may delete one, e.g. a cancelled
+  meetup — see [ADR-0010](docs/adr/0010-past-meetups-come-from-the-import-and-held-meetups.md).
   _Avoid: Visit, Session, Event._
 - **Participant** — a signed-in person. May add Places, edit them, add a Place
-  image and add Past meetups; every one of these is a submission that waits for an
-  Organizer's approval.
+  image; every one of these is a submission that waits for an Organizer's
+  approval.
 - **Organizer** — a Participant who also runs meetups and approves or rejects
-  submissions. Acts without approval. There can be several. Will later get
+  submissions. Acts without approval. Only Organizers set Meetups and add or
+  delete Past meetups. There can be several. Will later get
   tools of their own and the ability to merge duplicate Places.
   _Avoid: Admin, Moderator._
 - **Submission** — something a Participant added or changed that no Organizer
-  has approved yet: a pending Place, a pending edit to an approved Place, a
-  pending image, or a pending Past meetup. Seen only by its author and Organizers —
+  has approved yet: a pending Place, a pending edit to an approved Place,
+  or a pending image. Seen only by its author and Organizers —
   see [ADR-0009](docs/adr/0009-organizers-approve-participant-changes.md).
+  There is no pending Past meetup ([ADR-0010](docs/adr/0010-past-meetups-come-from-the-import-and-held-meetups.md)).
 
 Deferred terms, named here so they aren't reinvented under other names when
 their time comes: **Meetup** (a planned future gathering, with an announcement
@@ -91,7 +95,8 @@ drawing, by an author, tied to a Place and optionally to a Meetup).
   must never meet a signup wall — losing newcomers is one of the pains the app
   exists to fix.
 - **Login gates writes only**: adding or editing a Place (its image included),
-  adding a Past meetup. Registration is open to anyone.
+  and, for Organizers, setting Meetups and adding or deleting Past meetups.
+  Registration is open to anyone.
 - Two roles: Participant and Organizer. Everything a Participant adds or
   changes is a submission that becomes public only when an Organizer approves
   it; what Organizers do applies at once — see

@@ -1,6 +1,8 @@
 # ADR-0009: Organizers approve everything Participants add or change
 
-- **Status:** accepted
+- **Status:** accepted; amended by
+  [ADR-0010](0010-past-meetups-come-from-the-import-and-held-meetups.md), which
+  removes the pending Past meetup
 - **Date:** 2026-11-27
 - **Amends:** the "no moderation queue" access rule in `CONTEXT.md`, and who may
   replace a Place image in [ADR-0008](0008-one-image-per-place.md)

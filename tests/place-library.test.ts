@@ -28,7 +28,6 @@ async function arrangePlace(place: PlaceRow) {
 type PastMeetupRow = {
   place_id: string;
   date: string;
-  status: 'pending' | 'approved';
   instagram_url?: string | null;
 };
 
@@ -114,12 +113,11 @@ describe('Place library, as an anonymous reader', () => {
     expect(await getPlace(anonymousClient(), 'not-a-uuid')).toBeNull();
   });
 
-  it('gets a Place with its approved Past meetups, newest first, without the pending ones', async () => {
+  it('gets a Place with its Past meetups, newest first', async () => {
     const id = await arrangePlace({ name: 'Test: Sibelius monument', latitude: 60.182, longitude: 24.913, status: 'approved' });
     await arrangePastMeetups([
-      { place_id: id, date: '2025-06-14', status: 'approved' },
-      { place_id: id, date: '2026-10-12', status: 'approved', instagram_url: 'https://www.instagram.com/p/abc123/' },
-      { place_id: id, date: '2026-11-01', status: 'pending' },
+      { place_id: id, date: '2025-06-14' },
+      { place_id: id, date: '2026-10-12', instagram_url: 'https://www.instagram.com/p/abc123/' },
     ]);
 
     const place = await getPlace(anonymousClient(), id);
@@ -136,11 +134,10 @@ describe('Place library, as an anonymous reader', () => {
     const old = await arrangePlace({ name: 'Test: visited long ago', latitude: 60.17, longitude: 24.93, status: 'approved' });
     const pendingPlace = await arrangePlace({ name: 'Test: pending, never visited', latitude: 60.17, longitude: 24.93, status: 'pending' });
     await arrangePastMeetups([
-      { place_id: recent, date: '2026-10-12', status: 'approved' },
-      { place_id: old, date: '2024-05-20', status: 'approved' },
-      { place_id: old, date: '2023-08-01', status: 'approved' },
-      // A pending Past meetup does not make a Place "recently visited" for a reader.
-      { place_id: old, date: '2026-11-20', status: 'pending' },
+      { place_id: recent, date: '2026-10-12' },
+      // Out of date order on purpose: the last date is the latest, not the last inserted.
+      { place_id: old, date: '2024-05-20' },
+      { place_id: old, date: '2023-08-01' },
     ]);
     const ours = [recent, never, old, pendingPlace];
 

@@ -88,7 +88,6 @@ export async function listPlacesNotVisitedForAWhile(client: SupabaseClient): Pro
   const places = data.map((place) => ({
     id: place.id,
     name: place.name,
-    // Row-level security leaves out pending Past meetups for readers who may not see them.
     pastMeetupCount: place.past_meetups.length,
     // "YYYY-MM-DD" strings sort the same way as the dates they name.
     lastPastMeetupOn: place.past_meetups.reduce<CalendarDate | null>(
@@ -132,7 +131,6 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
       toiletOrCafe: data.toilet_or_cafe,
       transportStop: data.transport_stop,
     },
-    // Row-level security leaves out pending Past meetups for readers who may not see them.
     pastMeetups: data.past_meetups.map((meetup) => ({ date: meetup.date, instagramUrl: meetup.instagram_url })),
   };
 }

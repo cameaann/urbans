@@ -13,13 +13,12 @@ values
    null, null, null, null, null, null);
 
 -- Suomenlinna is left with no Past meetups, so it shows as never visited.
-insert into public.past_meetups (place_id, date, instagram_url, status)
-select id, m.date::date, m.instagram_url, m.status::public.past_meetup_status
+insert into public.past_meetups (place_id, date, instagram_url)
+select id, m.date::date, m.instagram_url
 from public.places p
 join (values
-  ('Helsinki Cathedral steps', '2026-10-12', 'https://www.instagram.com/p/example1/', 'approved'),
-  ('Helsinki Cathedral steps', '2025-08-23', null, 'approved'),
-  ('Helsinki Cathedral steps', '2024-06-01', null, 'approved'),
-  ('Oodi Central Library', '2025-01-18', 'https://www.instagram.com/p/example2/', 'approved'),
-  ('Oodi Central Library', '2026-11-22', null, 'pending')
-) as m (place_name, date, instagram_url, status) on m.place_name = p.name;
+  ('Helsinki Cathedral steps', '2026-10-12', 'https://www.instagram.com/p/example1/'),
+  ('Helsinki Cathedral steps', '2025-08-23', null),
+  ('Helsinki Cathedral steps', '2024-06-01', null),
+  ('Oodi Central Library', '2025-01-18', 'https://www.instagram.com/p/example2/')
+) as m (place_name, date, instagram_url) on m.place_name = p.name;
