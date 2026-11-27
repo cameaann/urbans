@@ -70,7 +70,10 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
 
 export type Season = 'all-year' | 'outdoor-season';
 
-/** Club rule (ADR-0007): the club meets outdoors May to September, indoors only otherwise. */
+/**
+ * Club rule (ADR-0007): the club meets outdoors May to September, indoors only otherwise.
+ * Keep it one unbroken run of months in order: outdoorSeasonText names only the first and last.
+ */
 export const OUTDOOR_SEASON_MONTHS = [5, 6, 7, 8, 9];
 
 /** Season is derived from indoor/outdoor, never stored (ADR-0007). */

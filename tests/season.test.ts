@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOutOfSeason, outdoorSeasonText, seasonOf } from '@/lib/place-library';
+import { isOutOfSeason, OUTDOOR_SEASON_MONTHS, outdoorSeasonText, seasonOf } from '@/lib/place-library';
 
 describe('season of a Place (derived from indoor/outdoor)', () => {
   it('is all year for an indoor Place', () => {
@@ -44,5 +44,10 @@ describe('out of season', () => {
 describe('outdoor season as text', () => {
   it('reads as the first and last month of the club rule', () => {
     expect(outdoorSeasonText()).toBe('May–September');
+  });
+
+  it('relies on the season being one unbroken run of months in order', () => {
+    const [first] = OUTDOOR_SEASON_MONTHS;
+    expect(OUTDOOR_SEASON_MONTHS).toEqual(OUTDOOR_SEASON_MONTHS.map((_, i) => first + i));
   });
 });

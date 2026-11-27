@@ -72,6 +72,28 @@ describe('Place card', () => {
     expect(screen.getAllByText('?')).toHaveLength(1);
   });
 
+  it('gives yes, no and not-known tiles each their own look', () => {
+    const kaivopuisto: Place = {
+      ...nothingKnown,
+      attributes: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true },
+    };
+
+    render(<PlaceCard place={kaivopuisto} today={JULY} />);
+
+    // The look of each state lives in its tile class (globals.css); the legend uses the same three.
+    const looks = within(screen.getByRole('list', { name: 'Place attributes' }))
+      .getAllByRole('listitem')
+      .map((tile) => tile.className);
+    expect(looks).toEqual([
+      'tile tile-yes',
+      'tile tile-no',
+      'tile tile-yes',
+      'tile tile-unknown',
+      'tile tile-yes',
+      'tile tile-yes',
+    ]);
+  });
+
   it('shows an indoor Place as suitable all year', () => {
     const oodi: Place = { ...nothingKnown, attributes: { ...nothingKnown.attributes, indoorOutdoor: 'indoor' } };
 
