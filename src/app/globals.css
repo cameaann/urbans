@@ -262,6 +262,37 @@ body {
   color: #3a4250;
 }
 
+/* ---------- Past meetups: on the Place card and in "not visited for a while" ---------- */
+
+.past-meetups {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e6e8ec;
+}
+
+.past-meetups h2 {
+  font-size: 16px;
+  margin: 0 0 6px;
+}
+
+.past-meetups p,
+.past-meetup-history-meta {
+  margin: 0;
+  font-size: 14px;
+  color: #3a4250;
+}
+
+.past-meetups ul,
+.past-meetup-history {
+  margin: 8px 0 0;
+  padding-left: 1.2rem;
+  font-size: 14px;
+}
+
+.past-meetup-history li + li {
+  margin-top: 8px;
+}
+
 /* ---------- error page ---------- */
 
 .error-page {

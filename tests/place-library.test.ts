@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { getPlace, listPlacesForMap } from '@/lib/place-library';
+import { getPlace, listPlacesForMap, listPlacesNotVisitedForAWhile } from '@/lib/place-library';
 import { serviceRoleClient, anonymousClient } from './local-supabase';
 
 const created: string[] = [];
@@ -25,6 +25,19 @@ async function arrangePlace(place: PlaceRow) {
   return data.id as string;
 }
 
+type PastMeetupRow = {
+  place_id: string;
+  date: string;
+  status: 'pending' | 'approved';
+  instagram_url?: string | null;
+};
+
+async function arrangePastMeetups(rows: PastMeetupRow[]) {
+  const { error } = await serviceRoleClient().from('past_meetups').insert(rows);
+  if (error) throw error;
+}
+
+// Past meetups go with their Place (on delete cascade).
 afterAll(async () => {
   if (created.length) await serviceRoleClient().from('places').delete().in('id', created);
 });
@@ -75,6 +88,7 @@ describe('Place library, as an anonymous reader', () => {
       name: 'Test: Kaivopuisto shore',
       description: 'View to the sea fortress islands. Windy.',
       attributes: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true },
+      pastMeetups: [],
     });
   });
 
@@ -98,5 +112,44 @@ describe('Place library, as an anonymous reader', () => {
   it('gets nothing for an id that is not a Place', async () => {
     expect(await getPlace(anonymousClient(), '00000000-0000-0000-0000-000000000000')).toBeNull();
     expect(await getPlace(anonymousClient(), 'not-a-uuid')).toBeNull();
+  });
+
+  it('gets a Place with its approved Past meetups, newest first, without the pending ones', async () => {
+    const id = await arrangePlace({ name: 'Test: Sibelius monument', latitude: 60.182, longitude: 24.913, status: 'approved' });
+    await arrangePastMeetups([
+      { place_id: id, date: '2025-06-14', status: 'approved' },
+      { place_id: id, date: '2026-10-12', status: 'approved', instagram_url: 'https://www.instagram.com/p/abc123/' },
+      { place_id: id, date: '2026-11-01', status: 'pending' },
+    ]);
+
+    const place = await getPlace(anonymousClient(), id);
+
+    expect(place?.pastMeetups).toEqual([
+      { date: '2026-10-12', instagramUrl: 'https://www.instagram.com/p/abc123/' },
+      { date: '2025-06-14', instagramUrl: null },
+    ]);
+  });
+
+  it('lists Places not visited for a while: never visited first, then those visited longest ago', async () => {
+    const recent = await arrangePlace({ name: 'Test: recently visited', latitude: 60.17, longitude: 24.93, status: 'approved' });
+    const never = await arrangePlace({ name: 'Test: never visited', latitude: 60.17, longitude: 24.93, status: 'approved' });
+    const old = await arrangePlace({ name: 'Test: visited long ago', latitude: 60.17, longitude: 24.93, status: 'approved' });
+    const pendingPlace = await arrangePlace({ name: 'Test: pending, never visited', latitude: 60.17, longitude: 24.93, status: 'pending' });
+    await arrangePastMeetups([
+      { place_id: recent, date: '2026-10-12', status: 'approved' },
+      { place_id: old, date: '2024-05-20', status: 'approved' },
+      { place_id: old, date: '2023-08-01', status: 'approved' },
+      // A pending Past meetup does not make a Place "recently visited" for a reader.
+      { place_id: old, date: '2026-11-20', status: 'pending' },
+    ]);
+    const ours = [recent, never, old, pendingPlace];
+
+    const places = (await listPlacesNotVisitedForAWhile(anonymousClient())).filter((p) => ours.includes(p.id));
+
+    expect(places).toEqual([
+      { id: never, name: 'Test: never visited', pastMeetupCount: 0, lastPastMeetupOn: null },
+      { id: old, name: 'Test: visited long ago', pastMeetupCount: 2, lastPastMeetupOn: '2024-05-20' },
+      { id: recent, name: 'Test: recently visited', pastMeetupCount: 1, lastPastMeetupOn: '2026-10-12' },
+    ]);
   });
 });

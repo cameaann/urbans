@@ -1,4 +1,12 @@
-import { isOutOfSeason, outdoorSeasonText, seasonOf, type Place } from '@/lib/place-library';
+import {
+  calendarDateText,
+  isOutOfSeason,
+  outdoorSeasonText,
+  pastMeetupsText,
+  seasonOf,
+  type PastMeetup,
+  type Place,
+} from '@/lib/place-library';
 
 type TileState = 'yes' | 'no' | 'unknown';
 
@@ -84,6 +92,37 @@ export function PlaceCard({ place, today }: { place: Place; today: Date }) {
       </p>
 
       {place.description && <p className="description">{place.description}</p>}
+
+      <PastMeetups pastMeetups={place.pastMeetups} />
     </article>
+  );
+}
+
+/** The club's history at the Place: how many times, when last, and every date. */
+function PastMeetups({ pastMeetups }: { pastMeetups: PastMeetup[] }) {
+  return (
+    <section className="past-meetups" aria-labelledby="past-meetups-heading">
+      <h2 id="past-meetups-heading">Past meetups</h2>
+      {/* The library gives them newest first. */}
+      <p>{pastMeetupsText(pastMeetups.length, pastMeetups[0]?.date ?? null)}</p>
+      {pastMeetups.length > 0 && (
+        <ul aria-label="Past meetups">
+          {pastMeetups.map((meetup) => {
+            const date = <time dateTime={meetup.date}>{calendarDateText(meetup.date)}</time>;
+            return (
+              <li key={meetup.date}>
+                {meetup.instagramUrl ? (
+                  <a href={meetup.instagramUrl} target="_blank" rel="noopener noreferrer">
+                    {date} on Instagram
+                  </a>
+                ) : (
+                  date
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

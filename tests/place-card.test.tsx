@@ -13,6 +13,7 @@ const nothingKnown: Place = {
   name: 'Hakaniemi Market Hall',
   description: null,
   attributes: { indoorOutdoor: null, rainShelter: null, seating: null, toiletOrCafe: null, transportStop: null },
+  pastMeetups: [],
 };
 
 /** What a screen reader announces for each attribute tile. */
@@ -131,5 +132,45 @@ describe('Place card', () => {
   it('shows the description when there is one', () => {
     render(<PlaceCard place={{ ...nothingKnown, description: 'Warm, with a cafe upstairs.' }} today={JULY} />);
     expect(screen.getByText('Warm, with a cafe upstairs.')).toBeTruthy();
+  });
+
+  describe('Past meetups', () => {
+    it('says there are none yet for a Place the club has not sketched at', () => {
+      render(<PlaceCard place={nothingKnown} today={JULY} />);
+
+      expect(screen.getByText('No past meetups yet')).toBeTruthy();
+      expect(screen.queryByRole('list', { name: 'Past meetups' })).toBeNull();
+    });
+
+    it('shows the count, the last date and every date newest first, linking to Instagram where there is a post', () => {
+      const place: Place = {
+        ...nothingKnown,
+        pastMeetups: [
+          { date: '2026-10-12', instagramUrl: 'https://www.instagram.com/p/abc123/' },
+          { date: '2025-09-03', instagramUrl: null },
+          { date: '2024-05-20', instagramUrl: 'https://www.instagram.com/p/xyz789/' },
+        ],
+      };
+
+      render(<PlaceCard place={place} today={JULY} />);
+
+      expect(screen.getByText('3 past meetups, last on 12 Oct 2026')).toBeTruthy();
+      const list = screen.getByRole('list', { name: 'Past meetups' });
+      expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        '12 Oct 2026 on Instagram',
+        '3 Sep 2025',
+        '20 May 2024 on Instagram',
+      ]);
+      expect(within(list).getByRole('link', { name: '12 Oct 2026 on Instagram' }).getAttribute('href')).toBe(
+        'https://www.instagram.com/p/abc123/',
+      );
+      expect(within(list).getAllByRole('link')).toHaveLength(2);
+    });
+
+    it('says "1 past meetup" for a single one', () => {
+      render(<PlaceCard place={{ ...nothingKnown, pastMeetups: [{ date: '2026-01-04', instagramUrl: null }] }} today={JULY} />);
+
+      expect(screen.getByText('1 past meetup, last on 4 Jan 2026')).toBeTruthy();
+    });
   });
 });
