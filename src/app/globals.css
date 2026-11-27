@@ -330,3 +330,47 @@ body {
   margin: 0 auto;
   padding: 1.5rem;
 }
+
+/* ---------- PROTOTYPE (branch prototype/map-tiles): the map tiles bar, not part of any design ---------- */
+
+.proto-tiles {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5000;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  font: 600 13px/1.2 system-ui, sans-serif;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+
+.proto-tiles span {
+  min-width: 220px;
+  text-align: center;
+}
+
+.proto-tiles small {
+  display: block;
+  font-weight: 400;
+  color: #aaa;
+}
+
+.proto-tiles button {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.proto-tiles button:hover {
+  background: #333;
+}

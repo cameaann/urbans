@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { MapPlace } from '@/lib/place-library';
+import { TileSwitcher, useTileOption } from './map-tiles-prototype';
 
 const DEFAULT_VIEW = { center: [60.1699, 24.9384] as L.LatLngTuple, zoom: 12 };
 const VIEW_KEY = 'urbans:map-view';
@@ -53,15 +54,27 @@ export default function LeafletMap({ places }: { places: MapPlace[] }) {
   const router = useRouter();
   const openId = usePathname().match(/^\/places\/([^/]+)$/)?.[1] ?? null;
 
+  const tiles = useTileOption();
+
+  // PROTOTYPE: the tile layer follows the chosen option.
+  useEffect(() => {
+    if (!map) return;
+    const layer = L.tileLayer(tiles.url, {
+      maxZoom: tiles.maxZoom,
+      attribution: tiles.attribution,
+      subdomains: tiles.subdomains ?? 'abc',
+    }).addTo(map);
+    map.setMaxZoom(tiles.maxZoom);
+    return () => {
+      layer.remove();
+    };
+  }, [map, tiles]);
+
   // The map itself is created once; markers below follow `places`.
   useEffect(() => {
     if (!container.current) return;
     const view = savedView();
     const created = L.map(container.current).setView(view.center, view.zoom);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(created);
     created.on('moveend', () => saveView(created));
     setMap(created);
 
@@ -83,7 +96,7 @@ export default function LeafletMap({ places }: { places: MapPlace[] }) {
       // Circle markers need no image files, which bundlers tend to break.
       L.circleMarker([place.latitude, place.longitude], style)
         .bindTooltip(label)
-        .on('click', () => router.push(`/places/${place.id}`))
+        .on('click', () => router.push(`/places/${place.id}${window.location.search}`))
         .addTo(markers);
     }
     return () => {
@@ -103,5 +116,10 @@ export default function LeafletMap({ places }: { places: MapPlace[] }) {
 
   // The markers are for pointer and touch; the Place list on the page is the
   // keyboard and screen-reader way to the same Places.
-  return <div ref={container} className="map" role="region" aria-label="Map of Places" />;
+  return (
+    <>
+      <div ref={container} className="map" role="region" aria-label="Map of Places" />
+      <TileSwitcher current={tiles} />
+    </>
+  );
 }
