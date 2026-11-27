@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450">
+  <!-- PROTOTYPE sample image (branch prototype/place-card-style): a stand-in for a Place sketch. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9cc3d8"/>
+      <stop offset="1" stop-color="#f1e2c4"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5d8aa0"/>
+      <stop offset="1" stop-color="#2f5a70"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#sky)"/>
+  <circle cx="640" cy="110" r="46" fill="#f8d9a0" opacity=".8"/>
+  <g fill="#c9b79a" stroke="#4a3a2a" stroke-width="2" stroke-linejoin="round">
+    <rect x="40" y="230" width="110" height="120"/>
+    <rect x="150" y="200" width="90" height="150"/>
+    <rect x="520" y="215" width="120" height="135"/>
+    <rect x="640" y="240" width="140" height="110"/>
+  </g>
+  <g fill="#ece4d3" stroke="#4a3a2a" stroke-width="2.5" stroke-linejoin="round">
+    <rect x="270" y="210" width="220" height="140"/>
+    <rect x="345" y="150" width="70" height="60"/>
+    <path d="M340 150 Q380 70 420 150 Z" fill="#7fa79a"/>
+    <path d="M380 82 v-22"/>
+    <path d="M255 210 L380 175 L505 210 Z" fill="#d8ccb4"/>
+  </g>
+  <g stroke="#4a3a2a" stroke-width="2" fill="#f6f0e2">
+    <rect x="292" y="240" width="18" height="90"/><rect x="330" y="240" width="18" height="90"/>
+    <rect x="370" y="240" width="18" height="90"/><rect x="410" y="240" width="18" height="90"/>
+    <rect x="450" y="240" width="18" height="90"/>
+  </g>
+  <g fill="#6d5a45" opacity=".55">
+    <rect x="60" y="250" width="16" height="22"/><rect x="95" y="250" width="16" height="22"/>
+    <rect x="60" y="290" width="16" height="22"/><rect x="95" y="290" width="16" height="22"/>
+    <rect x="170" y="225" width="14" height="20"/><rect x="205" y="225" width="14" height="20"/>
+    <rect x="545" y="240" width="16" height="22"/><rect x="590" y="240" width="16" height="22"/>
+    <rect x="665" y="262" width="16" height="22"/><rect x="705" y="262" width="16" height="22"/><rect x="745" y="262" width="16" height="22"/>
+  </g>
+  <rect y="350" width="800" height="100" fill="url(#sea)"/>
+  <g stroke="#e8f0f2" stroke-width="2" opacity=".6" stroke-linecap="round">
+    <path d="M60 380 h60M200 400 h80M420 375 h50M560 410 h90M700 385 h50"/>
+  </g>
+</svg>
