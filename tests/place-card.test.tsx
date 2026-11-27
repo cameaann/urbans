@@ -16,12 +16,19 @@ const nothingKnown: Place = {
   pastMeetups: [],
 };
 
+const kaivopuisto: Place = {
+  ...nothingKnown,
+  name: 'Kaivopuisto shore',
+  attributes: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true },
+};
+
+function tiles() {
+  return within(screen.getByRole('list', { name: 'Place attributes' })).getAllByRole('listitem');
+}
+
 /** What a screen reader announces for each attribute tile. */
 function spokenTiles() {
-  const list = screen.getByRole('list', { name: 'Place attributes' });
-  return within(list)
-    .getAllByRole('listitem')
-    .map((tile) => spokenText(tile));
+  return tiles().map((tile) => spokenText(tile));
 }
 
 function spokenText(element: Element): string {
@@ -41,67 +48,49 @@ describe('Place card', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Hakaniemi Market Hall' })).toBeTruthy();
     expect(screen.getByText('No image yet')).toBeTruthy();
+    expect(screen.getByText('Indoor or outdoor not known yet')).toBeTruthy();
     expect(spokenTiles()).toEqual([
-      'Indoor or outdoor: not known yet',
       'Rain shelter: not known yet',
       'Somewhere to sit: not known yet',
       'Toilet or cafe nearby: not known yet',
-      'Transport stop: not known yet',
-      'Season: not known yet',
+      'Transport stop nearby: not known yet',
     ]);
-    expect(screen.getByText('not known yet')).toBeTruthy(); // the legend
+    expect(screen.getByText('not known yet')).toBeTruthy(); // the key under the tiles
   });
 
-  it('says yes and no as facts, and marks only not-known tiles with "?"', () => {
-    const kaivopuisto: Place = {
-      ...nothingKnown,
-      name: 'Kaivopuisto shore',
-      attributes: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true },
-    };
+  it('says what the Place is and its season under the name', () => {
+    render(<PlaceCard place={kaivopuisto} today={JULY} />);
+    expect(screen.getByText('Outdoor · May–September only')).toBeTruthy();
+    cleanup();
 
+    render(<PlaceCard place={{ ...nothingKnown, attributes: { ...nothingKnown.attributes, indoorOutdoor: 'indoor' } }} today={JULY} />);
+    expect(screen.getByText('Indoor · All year')).toBeTruthy();
+  });
+
+  it('says yes, no and not known yet in each tile, with "?" only on the not-known one', () => {
     render(<PlaceCard place={kaivopuisto} today={JULY} />);
 
     expect(spokenTiles()).toEqual([
-      'Outdoor',
-      'No rain shelter',
-      'Somewhere to sit',
+      'Rain shelter: no',
+      'Somewhere to sit: yes',
       'Toilet or cafe nearby: not known yet',
-      'Transport stop nearby',
-      'May–September only',
+      'Transport stop nearby: yes',
     ]);
-    // Exactly one tile is not known yet, and only it carries the "?" badge.
-    expect(screen.getAllByText('?')).toHaveLength(1);
+    expect(within(screen.getByRole('list', { name: 'Place attributes' })).getAllByText('?')).toHaveLength(1);
   });
 
   it('gives yes, no and not-known tiles each their own look', () => {
-    const kaivopuisto: Place = {
-      ...nothingKnown,
-      attributes: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true },
-    };
-
     render(<PlaceCard place={kaivopuisto} today={JULY} />);
 
-    // The look of each state lives in its tile class (globals.css); the legend uses the same three.
-    const looks = within(screen.getByRole('list', { name: 'Place attributes' }))
-      .getAllByRole('listitem')
-      .map((tile) => tile.className);
-    expect(looks).toEqual([
-      'tile tile-yes',
-      'tile tile-no',
-      'tile tile-yes',
-      'tile tile-unknown',
-      'tile tile-yes',
-      'tile tile-yes',
-    ]);
+    // The look of each state lives in its tile class (globals.css).
+    expect(tiles().map((tile) => tile.className)).toEqual(['tile tile-no', 'tile tile-yes', 'tile tile-unknown', 'tile tile-yes']);
   });
 
-  it('shows an indoor Place as suitable all year', () => {
-    const oodi: Place = { ...nothingKnown, attributes: { ...nothingKnown.attributes, indoorOutdoor: 'indoor' } };
+  it('explains "?" only when some tile is not known yet', () => {
+    const allKnown: Place = { ...kaivopuisto, attributes: { ...kaivopuisto.attributes, toiletOrCafe: true } };
+    render(<PlaceCard place={allKnown} today={JULY} />);
 
-    render(<PlaceCard place={oodi} today={JULY} />);
-
-    expect(spokenTiles()).toContain('Indoor');
-    expect(spokenTiles()).toContain('All year (indoors)');
+    expect(screen.queryByText('not known yet')).toBeNull();
   });
 
   describe('out-of-season note', () => {
@@ -138,6 +127,7 @@ describe('Place card', () => {
     it('says there are none yet for a Place the club has not sketched at', () => {
       render(<PlaceCard place={nothingKnown} today={JULY} />);
 
+      expect(screen.getByRole('heading', { level: 2, name: 'Past meetups' })).toBeTruthy();
       expect(screen.getByText('No past meetups yet')).toBeTruthy();
       expect(screen.queryByRole('list', { name: 'Past meetups' })).toBeNull();
     });
@@ -157,9 +147,9 @@ describe('Place card', () => {
       expect(screen.getByText('3 past meetups, last on 12 Oct 2026')).toBeTruthy();
       const list = screen.getByRole('list', { name: 'Past meetups' });
       expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-        '12 Oct 2026 on Instagram',
+        '12 Oct 2026',
         '3 Sep 2025',
-        '20 May 2024 on Instagram',
+        '20 May 2024',
       ]);
       expect(within(list).getByRole('link', { name: '12 Oct 2026 on Instagram' }).getAttribute('href')).toBe(
         'https://www.instagram.com/p/abc123/',

@@ -1,3 +1,8 @@
+:root {
+  --ink: #121614;
+  --muted: #7c857f;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -6,8 +11,8 @@ html,
 body {
   margin: 0;
   height: 100%;
-  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
-  color: #1d2430;
+  font: 15px/1.45 var(--font-sans), system-ui, sans-serif;
+  color: var(--ink);
 }
 
 .visually-hidden {
@@ -66,10 +71,10 @@ body {
   max-width: calc(100vw - 32px);
   z-index: 1000;
   overflow: auto;
-  background: #fff;
-  border-radius: 14px;
-  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.18);
-  padding: 20px;
+  background: linear-gradient(170deg, #dfe6dc 0%, #eef1ea 45%, #f5f6f2 100%);
+  border-radius: 34px;
+  box-shadow: 0 10px 40px rgba(40, 60, 55, 0.25);
+  padding: 16px;
 }
 
 .panel-close {
@@ -83,7 +88,7 @@ body {
   place-items: center;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.9);
-  color: #1d2430;
+  color: var(--ink);
   text-decoration: none;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
 }
@@ -93,8 +98,9 @@ body {
 }
 
 .panel-heading {
-  font-size: 21px;
-  margin: 0 40px 12px 0;
+  font-size: 28px;
+  font-weight: 500;
+  margin: 4px 40px 12px 4px;
 }
 
 @media (max-width: 640px) {
@@ -115,176 +121,198 @@ body {
   }
 }
 
-/* ---------- Place card (prototype variant A) ---------- */
+/* ---------- Place card ---------- */
 
-.place-card h1 {
-  font-size: 21px;
-  margin: 0 0 12px;
+.card-block {
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 26px;
+}
+
+.round-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink);
+}
+
+.place-intro {
+  padding: 10px 10px 18px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 4px 18px rgba(60, 80, 70, 0.08);
 }
 
 .place-image {
-  margin: -20px -20px 16px;
-  border-radius: 14px 14px 0 0;
+  border-radius: 20px;
 }
 
 .place-image-empty {
-  height: 140px;
+  height: 150px;
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 4px;
-  border: 2px dashed #c3c8d0;
-  background: #f7f8fa;
-  color: #6a7280;
-  font-size: 13px;
+  gap: 8px;
+  background: #e9ede6;
+  color: var(--muted);
+  font-size: 14px;
 }
 
-.place-image-icon {
-  font-size: 22px;
+.place-card h1 {
+  margin: 16px 40px 4px 10px;
+  font-size: 28px;
+  line-height: 1.12;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.place-kind {
+  margin: 0 10px;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.description {
+  margin: 10px 10px 0;
+  color: #4a524d;
 }
 
 .season-note {
-  background: #e8f0fb;
-  color: #23466e;
-  border-radius: 9px;
-  padding: 9px 12px;
-  font-size: 13px;
-  margin: 0 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 6px 0;
+  font-size: 14px;
+  color: #5d6660;
 }
 
 .tiles {
   list-style: none;
-  margin: 0;
+  margin: 12px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
 .tile {
-  position: relative;
-  min-height: 78px;
-  border-radius: 10px;
-  padding: 10px 6px 8px;
-  text-align: center;
-  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  min-height: 128px;
+  padding: 16px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  color: #3c4440;
 }
 
-.tile-icon {
-  display: block;
-  font-size: 24px;
-  margin-bottom: 4px;
+.tile-name {
+  margin-top: auto;
+  font-size: 15px;
+  color: #2b322e;
 }
 
-.tile-yes {
-  background: #e3f4e8;
-  color: #1c5a2f;
+.tile-value {
+  font-size: 40px;
+  line-height: 1.05;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--ink);
 }
 
-.tile-no {
-  background: #f1f2f4;
-  color: #5b6270;
-}
-
-.tile-no .tile-icon {
-  position: relative;
-}
-
-.tile-no .tile-emoji {
-  filter: grayscale(1);
-  opacity: 0.55;
-}
-
-/* "No": the icon is struck through. */
-.tile-no .tile-icon::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 34px;
-  height: 2.5px;
-  background: #b4383a;
-  border-radius: 2px;
-  transform: translate(-50%, -50%) rotate(-35deg);
+.tile-no .icon,
+.tile-no .tile-value,
+.tile-unknown .icon,
+.tile-unknown .tile-value {
+  color: #a3aba5;
 }
 
 .tile-unknown {
-  border: 2px dashed #c3c8d0;
-  background: #fff;
-  color: #6a7280;
-}
-
-.tile-unknown .tile-emoji {
-  filter: grayscale(1);
-  opacity: 0.3;
-}
-
-.tile-badge {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  font-weight: 700;
-  font-size: 14px;
-  color: #6a7280;
+  background: transparent;
+  border: 1.5px dashed #c2cac3;
 }
 
 .legend {
   display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin: 10px 0 0;
-  font-size: 12px;
-  color: #6a7280;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 6px 0;
+  font-size: 13px;
+  color: var(--muted);
 }
 
-.legend span::before {
-  content: '';
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 5px;
-  border-radius: 3px;
-  vertical-align: -2px;
-}
-
-.legend-yes::before {
-  background: #e3f4e8;
-}
-
-.legend-no::before {
-  background: #f1f2f4;
-}
-
-.legend-unknown::before {
-  border: 2px dashed #c3c8d0;
-}
-
-.description {
-  margin: 14px 0 0;
-  color: #3a4250;
+.legend-mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1.5px dashed #c2cac3;
+  font-weight: 500;
+  color: #a3aba5;
 }
 
 /* ---------- Past meetups: on the Place card and in "not visited for a while" ---------- */
 
 .past-meetups {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid #e6e8ec;
+  margin-top: 12px;
+  padding: 18px 20px;
+}
+
+.past-meetups-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.past-meetups-count {
+  font-size: 48px;
+  line-height: 1;
+  font-weight: 500;
 }
 
 .past-meetups h2 {
+  margin: 0;
   font-size: 16px;
-  margin: 0 0 6px;
+  font-weight: 500;
 }
 
-.past-meetups p,
+.past-meetups-last {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.past-meetups ul {
+  list-style: none;
+  margin: 14px 0 0;
+  padding: 0;
+}
+
+.past-meetups li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 46px;
+  border-top: 1px solid #e1e6df;
+  font-size: 15px;
+}
+
+.past-meetups li .round-icon {
+  width: 32px;
+  height: 32px;
+  background: #e9ede6;
+  color: #3c4440;
+}
+
 .past-meetup-history-meta {
   margin: 0;
   font-size: 14px;
   color: #3a4250;
 }
 
-.past-meetups ul,
 .past-meetup-history {
   margin: 8px 0 0;
   padding-left: 1.2rem;
