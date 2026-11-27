@@ -2,7 +2,7 @@
 // Question: the Place card looks old-fashioned (plain font, emoji icons, flat styling). What should it look like?
 // Three restyles of the card, switchable via ?variant= on the real /places/[id] route, next to the current card ("now").
 // The structure decided in the first prototype stays: image on top, name, attributes with yes / no / not known yet.
-import { Fraunces, Instrument_Serif, Inter, Plus_Jakarta_Sans, Work_Sans } from 'next/font/google';
+import { Fraunces, Instrument_Serif, Inter, Plus_Jakarta_Sans, Urbanist, Work_Sans } from 'next/font/google';
 import {
   calendarDateText,
   isOutOfSeason,
@@ -19,9 +19,11 @@ const workSans = Work_Sans({ subsets: ['latin'], variable: '--f-work' });
 const jakarta = Plus_Jakarta_Sans({ subsets: ['latin'], variable: '--f-jakarta' });
 const instrument = Instrument_Serif({ subsets: ['latin'], weight: '400', variable: '--f-instrument' });
 const inter = Inter({ subsets: ['latin'], variable: '--f-inter' });
+const urbanist = Urbanist({ subsets: ['latin'], variable: '--f-urbanist' });
 
 export const VARIANTS = [
   { key: 'now', name: 'Current card' },
+  { key: 'D', name: 'Soft sage' },
   { key: 'A', name: 'Sketchbook' },
   { key: 'B', name: 'Photo-first app' },
   { key: 'C', name: 'Nordic editorial' },
@@ -266,6 +268,82 @@ export function VariantC({ place, today, photo }: Props) {
           </span>
         </div>
       ))}
+    </article>
+  );
+}
+
+/* ---------------- D: Soft sage (from the user's reference picture) ---------------- */
+// Sage gradient, frosted white blocks, rounded inset photo, geometric sans (Urbanist) at regular weight,
+// thin line icons, big numbers in square tiles, a black block for the club's history.
+
+export function VariantD({ place, today, photo }: Props) {
+  const outOfSeason = isOutOfSeason(place.attributes.indoorOutdoor, today);
+  const facts = factsFor(place);
+  const [kind, season, ...rest] = [facts[0], facts[5], ...facts.slice(1, 5)];
+  const subtitle = [kind, season].filter((f) => f.state !== 'unknown').map((f) => f.text).join(' · ');
+  const last = place.pastMeetups[0];
+  return (
+    <article className={`pd ${urbanist.variable}`}>
+      <div className="pd-block">
+        {photo ? (
+          <img className="pd-photo" src={SAMPLE_PHOTO} alt="" />
+        ) : (
+          <div className="pd-photo pd-photo-empty">
+            <span className="pd-round">
+              <Icon name="camera" size={20} stroke={1.4} />
+            </span>
+            No image yet
+          </div>
+        )}
+        <h1 className="pd-name">{place.name}</h1>
+        <p className="pd-sub">{subtitle || 'Indoor or outdoor: not known yet'}</p>
+        {place.description && <p className="pd-desc">{place.description}</p>}
+      </div>
+
+      {outOfSeason && (
+        <p className="pd-note">
+          <Icon name="calendar" size={16} stroke={1.4} /> Out of season now · outdoor meetups run {outdoorSeasonText()}
+        </p>
+      )}
+
+      <ul className="pd-tiles" aria-label="Place attributes">
+        {rest.map((f) => (
+          <li key={f.label} className={`pd-tile pd-${f.state}`}>
+            <Icon name={f.icon} size={22} stroke={1.3} />
+            <span className="pd-label">{f.label}</span>
+            <span className="pd-value">
+              {f.state === 'yes' ? 'Yes' : f.state === 'no' ? 'No' : '?'}
+              {f.state === 'unknown' && <span className="visually-hidden"> not known yet</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+
+      <section className="pd-past">
+        <div className="pd-past-head">
+          <span className="pd-past-number">{place.pastMeetups.length}</span>
+          <span>
+            {place.pastMeetups.length === 1 ? 'Past meetup' : 'Past meetups'}
+            <br />
+            <span className="pd-past-last">{last ? `last on ${calendarDateText(last.date)}` : 'not sketched here yet'}</span>
+          </span>
+        </div>
+        {place.pastMeetups.length > 0 && (
+          <ul>
+            {place.pastMeetups.map((m) => (
+              <li key={m.date}>
+                <time dateTime={m.date}>{calendarDateText(m.date)}</time>
+                {m.instagramUrl && (
+                  <a href={m.instagramUrl} target="_blank" rel="noopener noreferrer" aria-label={`Sketches from ${calendarDateText(m.date)} on Instagram`}>
+                    <Icon name="instagram" size={16} stroke={1.4} />
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
     </article>
   );
 }
