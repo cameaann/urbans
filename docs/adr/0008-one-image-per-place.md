@@ -31,9 +31,10 @@ sketch; the app does not distinguish them.
 - When adding an image, the Participant confirms **"I made this, or its author
   agreed to it being shown here."** Without the confirmation the upload does
   not go through.
-- Any Participant may add the image or replace it, as with other Place fields
-  (no moderation, see `CONTEXT.md`). An Organizer removes an image if its
-  author asks.
+- Any Participant may add the image or propose a replacement; like every
+  Participant change, it is shown only after an Organizer approves it
+  ([ADR-0009](0009-organizers-approve-participant-changes.md)). An Organizer
+  removes an image if its author asks.
 - Files go to **Supabase Storage** ([ADR-0002](0002-supabase-for-data-auth-and-storage.md)),
   reduced to a sensible size on upload.
 

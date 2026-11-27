@@ -64,9 +64,17 @@ schema and UI copy; don't drift to the synonyms listed as avoided.
 - **Visit** — a record that the club sketched at a Place on a given date. Has an
   optional `instagramUrl`. A Visit is history, not a plan.
   _Avoid: Session, Event._
-- **Participant** — a signed-in person. May add and edit Places, and add Visits.
-- **Organizer** — a Participant who also runs meetups. Will later get tools of
-  their own and the ability to merge duplicate Places.
+- **Participant** — a signed-in person. May add Places, edit them, add a Place
+  image and add Visits; every one of these is a submission that waits for an
+  Organizer's approval.
+- **Organizer** — a Participant who also runs meetups and approves or rejects
+  submissions. Acts without approval. There can be several. Will later get
+  tools of their own and the ability to merge duplicate Places.
+  _Avoid: Admin, Moderator._
+- **Submission** — something a Participant added or changed that no Organizer
+  has approved yet: a pending Place, a pending edit to an approved Place, a
+  pending image, or a pending Visit. Seen only by its author and Organizers —
+  see [ADR-0009](docs/adr/0009-organizers-approve-participant-changes.md).
 
 Deferred terms, named here so they aren't reinvented under other names when
 their time comes: **Meetup** (a planned future gathering, with an announcement
@@ -79,17 +87,20 @@ drawing, by an author, tied to a Place and optionally to a Meetup).
   must never meet a signup wall — losing newcomers is one of the pains the app
   exists to fix.
 - **Login gates writes only**: adding or editing a Place (its image included),
-  adding a Visit.
-- Two roles: Participant and Organizer. No moderation queue — the club is small
-  and trust is high. Duplicate Places are expected and get merged later by an
-  Organizer rather than prevented up front.
+  adding a Visit. Registration is open to anyone.
+- Two roles: Participant and Organizer. Everything a Participant adds or
+  changes is a submission that becomes public only when an Organizer approves
+  it; what Organizers do applies at once — see
+  [ADR-0009](docs/adr/0009-organizers-approve-participant-changes.md).
+- Duplicate Places are expected and get merged later by an Organizer rather than
+  prevented up front.
 
 ## Scope of the first version
 
 In:
 
 - the map, with Places on it
-- the Place library: add, edit, view
+- the Place library: add, edit, view, and Organizers approving submissions
 - one Place image per Place, with its author and the author's consent
   ([ADR-0008](docs/adr/0008-one-image-per-place.md))
 - the Visit record (place + date), because the WhatsApp import produces exactly
