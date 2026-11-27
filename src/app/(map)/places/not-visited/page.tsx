@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PanelClose } from '@/components/panel-close';
 import { listPlacesNotVisitedForAWhile, pastMeetupsText } from '@/lib/place-library';
 import { readerClient } from '@/lib/supabase-server';
 
@@ -8,9 +9,7 @@ export default async function NotVisitedPage() {
 
   return (
     <main className="panel">
-      <Link href="/" className="panel-close" aria-label="Close and show the map">
-        ×
-      </Link>
+      <PanelClose />
       <h1 className="panel-heading">Not visited for a while</h1>
       <p className="past-meetup-history-meta">Places the club has never sketched at come first, then those visited longest ago.</p>
       <ol className="past-meetup-history">

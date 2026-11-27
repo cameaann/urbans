@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { PanelClose } from '@/components/panel-close';
 import { notFound } from 'next/navigation';
 import { PlaceCard } from '@/components/place-card';
 import { getPlace } from '@/lib/place-library';
@@ -11,9 +11,7 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
 
   return (
     <main className="panel">
-      <Link href="/" className="panel-close" aria-label="Close and show the map">
-        ×
-      </Link>
+      <PanelClose />
       <PlaceCard place={place} today={new Date()} />
     </main>
   );
