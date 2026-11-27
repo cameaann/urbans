@@ -1,16 +1,18 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { listPlacesForMap } from '@/lib/place-library';
 import { readerClient } from '@/lib/supabase-server';
 import { PlacesMap } from './places-map';
 
-// Places change in the database, so the map page is rendered per request.
+// Places change in the database, so the map is rendered per request.
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage() {
+// The map is shared by the home page and every Place page, so it stays in place
+// while the reader moves between Places; the page shows beside it as a panel.
+export default async function MapLayout({ children }: { children: ReactNode }) {
   const places = await listPlacesForMap(readerClient());
   return (
-    <main>
-      <h1 className="visually-hidden">Places</h1>
+    <div className="map-layout">
       {/* The keyboard and screen-reader way to every Place; it shows itself when focused. */}
       <nav aria-label="Places" className="place-list">
         <ul>
@@ -22,6 +24,7 @@ export default async function HomePage() {
         </ul>
       </nav>
       <PlacesMap places={places} />
-    </main>
+      {children}
+    </div>
   );
 }

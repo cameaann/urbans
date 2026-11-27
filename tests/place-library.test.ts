@@ -4,7 +4,21 @@ import { serviceRoleClient, anonymousClient } from './local-supabase';
 
 const created: string[] = [];
 
-async function arrangePlace(place: { name: string; latitude: number; longitude: number; status: 'pending' | 'approved' }) {
+// Arranges a database row directly; the library has no writes yet.
+type PlaceRow = {
+  name: string;
+  latitude: number;
+  longitude: number;
+  status: 'pending' | 'approved';
+  description?: string | null;
+  indoor_outdoor?: 'indoor' | 'outdoor' | null;
+  rain_shelter?: boolean | null;
+  seating?: boolean | null;
+  toilet_or_cafe?: boolean | null;
+  transport_stop?: boolean | null;
+};
+
+async function arrangePlace(place: PlaceRow) {
   const { data, error } = await serviceRoleClient().from('places').insert(place).select('id').single();
   if (error) throw error;
   created.push(data.id);
@@ -37,7 +51,42 @@ describe('Place library, as an anonymous reader', () => {
 
     const place = await getPlace(anonymousClient(), id);
 
-    expect(place).toEqual({ id, name: 'Test: Esplanadi bandstand' });
+    expect(place).toMatchObject({ id, name: 'Test: Esplanadi bandstand' });
+  });
+
+  it('gets a Place with its description and five attributes, keeping "not known yet" as null', async () => {
+    const id = await arrangePlace({
+      name: 'Test: Kaivopuisto shore',
+      latitude: 60.1565,
+      longitude: 24.955,
+      status: 'approved',
+      description: 'View to the sea fortress islands. Windy.',
+      indoor_outdoor: 'outdoor',
+      rain_shelter: false,
+      seating: true,
+      toilet_or_cafe: null,
+      transport_stop: true,
+    });
+
+    const place = await getPlace(anonymousClient(), id);
+
+    expect(place).toEqual({
+      id,
+      name: 'Test: Kaivopuisto shore',
+      description: 'View to the sea fortress islands. Windy.',
+      attributes: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true },
+    });
+  });
+
+  it('gets a Place with nothing known about it', async () => {
+    const id = await arrangePlace({ name: 'Test: imported market hall', latitude: 60.1795, longitude: 24.951, status: 'approved' });
+
+    const place = await getPlace(anonymousClient(), id);
+
+    expect(place).toMatchObject({
+      description: null,
+      attributes: { indoorOutdoor: null, rainShelter: null, seating: null, toiletOrCafe: null, transportStop: null },
+    });
   });
 
   it('does not get a pending Place', async () => {

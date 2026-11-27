@@ -1,19 +1,13 @@
+* {
+  box-sizing: border-box;
+}
+
 html,
 body {
   margin: 0;
   height: 100%;
-  font-family: system-ui, sans-serif;
-}
-
-.map {
-  height: 100dvh;
-  width: 100%;
-}
-
-.place-page {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 1.5rem;
+  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #1d2430;
 }
 
 .visually-hidden {
@@ -25,12 +19,19 @@ body {
   white-space: nowrap;
 }
 
+/* ---------- map ---------- */
+
+.map {
+  position: fixed;
+  inset: 0;
+}
+
 /* Hidden until a keyboard user tabs into it; then it shows over the map. */
 .place-list {
   position: absolute;
   top: 0.5rem;
   left: 3.5rem;
-  z-index: 1000;
+  z-index: 1001;
   max-height: calc(100dvh - 1rem);
   overflow: auto;
   background: white;
@@ -53,6 +54,204 @@ body {
   margin: 0;
   padding-left: 1rem;
 }
+
+/* ---------- panel: beside the map on desktop, a bottom sheet on a phone ---------- */
+
+.panel {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  width: 440px;
+  max-width: calc(100vw - 32px);
+  z-index: 1000;
+  overflow: auto;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.18);
+  padding: 20px;
+}
+
+.panel-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #1d2430;
+  font-size: 22px;
+  line-height: 1;
+  text-decoration: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+@media (max-width: 640px) {
+  .panel {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-width: none;
+    max-height: 62dvh;
+  }
+}
+
+/* ---------- Place card (prototype variant A) ---------- */
+
+.place-card h1 {
+  font-size: 21px;
+  margin: 0 0 12px;
+}
+
+.place-image {
+  margin: -20px -20px 16px;
+  border-radius: 14px 14px 0 0;
+}
+
+.place-image-empty {
+  height: 140px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  border: 2px dashed #c3c8d0;
+  background: #f7f8fa;
+  color: #6a7280;
+  font-size: 13px;
+}
+
+.place-image-icon {
+  font-size: 22px;
+}
+
+.season-note {
+  background: #e8f0fb;
+  color: #23466e;
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 13px;
+  margin: 0 0 14px;
+}
+
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.tile {
+  position: relative;
+  min-height: 78px;
+  border-radius: 10px;
+  padding: 10px 6px 8px;
+  text-align: center;
+  font-size: 12px;
+}
+
+.tile-icon {
+  display: block;
+  font-size: 24px;
+  margin-bottom: 4px;
+}
+
+.tile-yes {
+  background: #e3f4e8;
+  color: #1c5a2f;
+}
+
+.tile-no {
+  background: #f1f2f4;
+  color: #5b6270;
+}
+
+.tile-no .tile-icon {
+  position: relative;
+}
+
+.tile-no .tile-emoji {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+/* "No": the icon is struck through. */
+.tile-no .tile-icon::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 2.5px;
+  background: #b4383a;
+  border-radius: 2px;
+  transform: translate(-50%, -50%) rotate(-35deg);
+}
+
+.tile-unknown {
+  border: 2px dashed #c3c8d0;
+  background: #fff;
+  color: #6a7280;
+}
+
+.tile-unknown .tile-emoji {
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+
+.tile-badge {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  font-weight: 700;
+  font-size: 14px;
+  color: #6a7280;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #6a7280;
+}
+
+.legend span::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  border-radius: 3px;
+  vertical-align: -2px;
+}
+
+.legend-yes::before {
+  background: #e3f4e8;
+}
+
+.legend-no::before {
+  background: #f1f2f4;
+}
+
+.legend-unknown::before {
+  border: 2px dashed #c3c8d0;
+}
+
+.description {
+  margin: 14px 0 0;
+  color: #3a4250;
+}
+
+/* ---------- error page ---------- */
 
 .error-page {
   max-width: 40rem;

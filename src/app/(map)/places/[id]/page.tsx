@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { PlaceCard } from '@/components/place-card';
 import { getPlace } from '@/lib/place-library';
 import { readerClient } from '@/lib/supabase-server';
 
@@ -9,11 +10,11 @@ export default async function PlacePage({ params }: { params: Promise<{ id: stri
   if (!place) notFound();
 
   return (
-    <main className="place-page">
-      <p>
-        <Link href="/">← Map</Link>
-      </p>
-      <h1>{place.name}</h1>
+    <main className="panel">
+      <Link href="/" className="panel-close" aria-label="Close and show the map">
+        ×
+      </Link>
+      <PlaceCard place={place} today={new Date()} />
     </main>
   );
 }
