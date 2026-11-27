@@ -686,8 +686,9 @@
   margin-top: 12px;
   padding: 18px 20px;
   border-radius: 26px;
-  background: #111;
-  color: #fff;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  color: #121614;
 }
 
 .pd-past-head {
@@ -704,7 +705,7 @@
 }
 
 .pd-past-last {
-  color: #a9b0ab;
+  color: #7c857f;
   font-size: 14px;
 }
 
@@ -719,7 +720,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 9px 0;
-  border-top: 1px solid #2c2f2d;
+  border-top: 1px solid #e1e6df;
   font-size: 15px;
 }
 
@@ -729,8 +730,8 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: #262826;
-  color: #fff;
+  background: #e9ede6;
+  color: #3c4440;
 }
 
 .pd-desc {
