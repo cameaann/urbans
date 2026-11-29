@@ -4,7 +4,7 @@ import { serviceRoleClient, anonymousClient } from './local-supabase';
 
 const created: string[] = [];
 
-// Arranges a database row directly; the library has no writes yet.
+// Arranges a database row directly; the library cannot yet write a single Place or Past meetup.
 type PlaceRow = {
   name: string;
   latitude: number;

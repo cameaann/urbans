@@ -32,6 +32,15 @@ npm run dev             # http://localhost:3000
 - `npm run typecheck` checks types.
 - `npm run db:reset` re-applies migrations and the development seed.
 - `npm run db:stop` stops the local Supabase.
+- `npm run db:seed-places -- <seed-list.json>` loads a reviewed list of Places and
+  Past meetup dates ([ADR-0006](docs/adr/0006-cold-start-from-whatsapp-export.md)).
+  It needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the environment
+  (`npx supabase status` prints both for the local Supabase) and is safe to run
+  again: an approved Place is matched by name and left as it is, a Past meetup by
+  Place and date. Seeded Places are approved, with every attribute "not known
+  yet". The file holds only names, points and dates, as in
+  [`tests/fixtures/sample-seed-list.json`](tests/fixtures/sample-seed-list.json);
+  anything else in it is refused. Needs Node.js 23.6 or later.
 
 The local Supabase uses ports 55420–55429 rather than the CLI's defaults, so it
 can run next to another local Supabase project.

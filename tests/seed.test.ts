@@ -1,0 +1,132 @@
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it } from 'vitest';
+import { getPlace, listPlacesForMap, parseSeedList, seedPlaces, type SeedList } from '@/lib/place-library';
+import { anonymousClient, serviceRoleClient } from './local-supabase';
+
+const SAMPLE_FILE = new URL('./fixtures/sample-seed-list.json', import.meta.url);
+const sampleText = readFileSync(SAMPLE_FILE, 'utf8');
+const sample = (): SeedList => parseSeedList(JSON.parse(sampleText));
+
+const NAME_PREFIX = 'Sample: ';
+
+// Every Place a test here creates is named "Sample: ..."; Past meetups go with them (on delete cascade).
+afterEach(async () => {
+  const { error } = await serviceRoleClient().from('places').delete().like('name', `${NAME_PREFIX}%`);
+  if (error) throw error;
+});
+
+async function seededPlaces() {
+  const onMap = (await listPlacesForMap(anonymousClient())).filter((p) => p.name.startsWith(NAME_PREFIX));
+  return Promise.all(onMap.map(async (p) => ({ ...p, place: await getPlace(anonymousClient(), p.id) })));
+}
+
+describe('Seeding Places and Past meetups from a reviewed list', () => {
+  it('adds the listed Places as approved, with every attribute not known yet, and their Past meetups', async () => {
+    await seedPlaces(serviceRoleClient(), sample());
+
+    const places = await seededPlaces();
+
+    expect(places.map((p) => p.name).sort()).toEqual([
+      'Sample: island fortress gate',
+      'Sample: library reading room',
+      'Sample: old harbour crane',
+    ]);
+    const crane = places.find((p) => p.name === 'Sample: old harbour crane')!;
+    expect(crane).toMatchObject({ latitude: 60.1612, longitude: 24.9571 });
+    expect(crane.place).toMatchObject({
+      description: null,
+      attributes: { indoorOutdoor: null, rainShelter: null, seating: null, toiletOrCafe: null, transportStop: null },
+      pastMeetups: [
+        { date: '2025-08-23', instagramUrl: null },
+        { date: '2024-06-01', instagramUrl: null },
+      ],
+    });
+  });
+
+  it('gives the same data when run twice as when run once', async () => {
+    const first = await seedPlaces(serviceRoleClient(), sample());
+    const once = await seededPlaces();
+
+    const second = await seedPlaces(serviceRoleClient(), sample());
+
+    expect(await seededPlaces()).toEqual(once);
+    expect(first).toEqual({ placesAdded: 3, pastMeetupsAdded: 3 });
+    expect(second).toEqual({ placesAdded: 0, pastMeetupsAdded: 0 });
+  });
+
+  it('on a later run adds only what is new, and leaves a Place matched by name as it is', async () => {
+    await seedPlaces(serviceRoleClient(), sample());
+    const crane = (await seededPlaces()).find((p) => p.name === 'Sample: old harbour crane')!;
+    // Meanwhile someone filled in an attribute.
+    await serviceRoleClient().from('places').update({ seating: true }).eq('id', crane.id);
+
+    await seedPlaces(serviceRoleClient(), {
+      places: [{ name: 'Sample: old harbour crane', latitude: 60.2, longitude: 25.0, pastMeetups: ['2024-06-01', '2026-05-30'] }],
+    });
+
+    const after = (await seededPlaces()).find((p) => p.name === 'Sample: old harbour crane')!;
+    expect(after).toMatchObject({ id: crane.id, latitude: 60.1612, longitude: 24.9571 });
+    expect(after.place?.attributes.seating).toBe(true);
+    expect(after.place?.pastMeetups.map((m) => m.date)).toEqual(['2026-05-30', '2025-08-23', '2024-06-01']);
+  });
+});
+
+describe('Seeding next to a pending Place', () => {
+  it('does not match a pending Place of the same name, so the seeded one is approved and the pending one waits', async () => {
+    const { data: pending, error } = await serviceRoleClient()
+      .from('places')
+      .insert({ name: 'Sample: old harbour crane', latitude: 60.3, longitude: 25.1, status: 'pending' })
+      .select('id')
+      .single();
+    if (error) throw error;
+
+    await seedPlaces(serviceRoleClient(), sample());
+
+    const crane = (await seededPlaces()).find((p) => p.name === 'Sample: old harbour crane')!;
+    expect(crane.id).not.toBe(pending.id);
+    expect(crane.place?.pastMeetups).toHaveLength(2);
+    expect(await getPlace(anonymousClient(), pending.id)).toBeNull();
+  });
+});
+
+describe('The seed list file', () => {
+  const crane = { name: 'Sample: old harbour crane', latitude: 60.1612, longitude: 24.9571, pastMeetups: ['2024-06-01'] };
+
+  it('holds Place names, points and Past meetup dates only', () => {
+    expect(parseSeedList({ places: [crane] })).toEqual({ places: [crane] });
+  });
+
+  it('keeps names without surrounding spaces, so they match on the next run', () => {
+    expect(parseSeedList({ places: [{ ...crane, name: ' Sample: old harbour crane ' }] }).places[0].name).toBe(
+      'Sample: old harbour crane',
+    );
+  });
+
+  it('is refused when two entries have the same name', () => {
+    expect(() => parseSeedList({ places: [crane, { ...crane, latitude: 60.2 }] })).toThrow(/Sample: old harbour crane/);
+  });
+
+  it('is refused when an entry carries anything else, such as who posted it', () => {
+    expect(() => parseSeedList({ places: [{ ...crane, postedBy: 'Anna' }] })).toThrow(/postedBy/);
+    expect(() => parseSeedList({ places: [crane], exportedFrom: 'chat' })).toThrow(/exportedFrom/);
+  });
+
+  it('is refused when a name, point or date is not usable', () => {
+    expect(() => parseSeedList({ places: [{ ...crane, name: '  ' }] })).toThrow(/name/);
+    expect(() => parseSeedList({ places: [{ ...crane, latitude: 91 }] })).toThrow(/latitude/);
+    expect(() => parseSeedList({ places: [{ ...crane, longitude: '24.9' }] })).toThrow(/longitude/);
+    expect(() => parseSeedList({ places: [{ ...crane, pastMeetups: ['2024-02-30'] }] })).toThrow(/2024-02-30/);
+    expect(() => parseSeedList({ places: [{ ...crane, pastMeetups: ['1 June 2024'] }] })).toThrow(/1 June 2024/);
+    expect(() => parseSeedList({ places: crane })).toThrow(/places/);
+  });
+
+  it('committed for the tests is a valid seed list with no phone numbers or emails in its names', () => {
+    // Parsing leaves names as the only free text in the file.
+    const names = sample().places.map((p) => p.name);
+    for (const name of names) {
+      // 7 or more digits, allowing spaces and dashes between them, as in "+358 40 123 4567".
+      expect(name).not.toMatch(/\d(?:[\s-]?\d){6,}/);
+      expect(name).not.toContain('@');
+    }
+  });
+});

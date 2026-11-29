@@ -135,6 +135,135 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
   };
 }
 
+/**
+ * The reviewed list of Places and Past meetup dates taken from the club's WhatsApp
+ * export (ADR-0006). Names, points and dates only: no member names, phone numbers
+ * or message text.
+ */
+export type SeedList = {
+  places: {
+    name: string;
+    latitude: number;
+    longitude: number;
+    pastMeetups: CalendarDate[];
+  }[];
+};
+
+type SeedPlace = SeedList['places'][number];
+
+const SEED_LIST_KEYS = ['places'];
+const SEED_PLACE_KEYS = ['name', 'latitude', 'longitude', 'pastMeetups'];
+
+/**
+ * Checks a parsed seed list file. Anything beyond names, points and dates is refused,
+ * so text copied from the chat cannot slip into the database or the repository.
+ */
+export function parseSeedList(data: unknown): SeedList {
+  if (!isRecord(data) || !Array.isArray(data.places)) throw new Error('A seed list needs a "places" array.');
+  refuseOtherKeys(data, SEED_LIST_KEYS, 'the seed list');
+  const places = data.places.map(parseSeedPlace);
+  // A second entry would be matched to the first by name and its point dropped without a word.
+  const seen = new Set<string>();
+  for (const { name } of places) {
+    if (seen.has(name)) throw new Error(`"${name}" is in the seed list twice; merge its dates into one entry.`);
+    seen.add(name);
+  }
+  return { places };
+}
+
+function parseSeedPlace(entry: unknown, index: number): SeedPlace {
+  const where = `places[${index}]`;
+  if (!isRecord(entry)) throw new Error(`${where} must be an object.`);
+  refuseOtherKeys(entry, SEED_PLACE_KEYS, where);
+  const { name, latitude, longitude, pastMeetups } = entry;
+  if (typeof name !== 'string' || name.trim() === '') throw new Error(`${where}.name must be a non-empty string.`);
+  if (!isNumberBetween(latitude, -90, 90)) throw new Error(`${where}.latitude must be a number from -90 to 90.`);
+  if (!isNumberBetween(longitude, -180, 180)) throw new Error(`${where}.longitude must be a number from -180 to 180.`);
+  if (!Array.isArray(pastMeetups)) throw new Error(`${where}.pastMeetups must be an array of dates.`);
+  for (const date of pastMeetups) {
+    if (!isCalendarDate(date)) throw new Error(`${where}.pastMeetups has "${date}", which is not a YYYY-MM-DD date.`);
+  }
+  return { name: name.trim(), latitude, longitude, pastMeetups };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function refuseOtherKeys(value: Record<string, unknown>, allowed: string[], where: string) {
+  const other = Object.keys(value).filter((key) => !allowed.includes(key));
+  if (other.length) throw new Error(`${where} may hold only ${allowed.join(', ')}; found ${other.join(', ')}.`);
+}
+
+function isNumberBetween(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function isCalendarDate(value: unknown): value is CalendarDate {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  // Round-tripping through Date catches days that don't exist, such as 30 February.
+  return new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+}
+
+/**
+ * Loads a SeedList. Seeded Places are approved, with every attribute "not known yet".
+ * Safe to run again: an approved Place is matched by name and left as it is (its point
+ * included, since people may have edited it), a Past meetup by Place and date.
+ * Needs a client that may write Places and Past meetups.
+ */
+export async function seedPlaces(
+  client: SupabaseClient,
+  list: SeedList,
+): Promise<{ placesAdded: number; pastMeetupsAdded: number }> {
+  let placesAdded = 0;
+  let pastMeetupsAdded = 0;
+  for (const seed of list.places) {
+    let placeId = await findApprovedPlaceByName(client, seed.name);
+    if (placeId === null) {
+      placeId = await addSeededPlace(client, seed);
+      placesAdded++;
+    }
+    if (seed.pastMeetups.length === 0) continue;
+    // Skipped duplicates are not returned, so what comes back is what was added.
+    const { data, error } = await client
+      .from('past_meetups')
+      .upsert(
+        seed.pastMeetups.map((date) => ({ place_id: placeId, date })),
+        { onConflict: 'place_id,date', ignoreDuplicates: true },
+      )
+      .select('id');
+    if (error) throw error;
+    pastMeetupsAdded += data.length;
+  }
+  return { placesAdded, pastMeetupsAdded };
+}
+
+// Only approved Places match: a Participant's pending Place of the same name keeps waiting
+// for an Organizer, and the seeded one is added next to it as a duplicate to merge later.
+// Duplicate names are allowed (an Organizer merges them later); the oldest one is the match.
+async function findApprovedPlaceByName(client: SupabaseClient, name: string): Promise<string | null> {
+  const { data, error } = await client
+    .from('places')
+    .select('id')
+    .eq('name', name)
+    .eq('status', 'approved')
+    .order('created_at')
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.id ?? null;
+}
+
+async function addSeededPlace(client: SupabaseClient, seed: SeedPlace): Promise<string> {
+  const { data, error } = await client
+    .from('places')
+    .insert({ name: seed.name, latitude: seed.latitude, longitude: seed.longitude, status: 'approved' })
+    .select('id')
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
 export type Season = 'all-year' | 'outdoor-season';
 
 /**
