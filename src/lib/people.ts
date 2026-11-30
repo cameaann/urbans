@@ -20,8 +20,9 @@ export async function signedInPerson(client: SupabaseClient): Promise<SignedInPe
   if (authError) {
     // No session, or one the Auth server refuses (ended, expired, forged): no one is signed in.
     if (isAuthSessionMissingError(authError)) return null;
-    if (isAuthApiError(authError) && authError.status >= 400 && authError.status < 500) return null;
-    // Anything else, such as the Auth server being unreachable, is a failure, not a logout.
+    if (isAuthApiError(authError) && (authError.status === 401 || authError.status === 403)) return null;
+    // Anything else, such as the Auth server being unreachable or turning requests away
+    // (429), is a failure, not a logout.
     throw authError;
   }
   const { data: isOrganizer, error } = await client.rpc('is_organizer');

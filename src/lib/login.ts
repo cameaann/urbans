@@ -4,12 +4,6 @@
  * and after the emailed link they come back there.
  */
 
-/**
- * The cookie holding the address a login link went to, for the "we sent a link" message.
- * Not in the URL: that would put the address into server logs and browser history.
- */
-export const SENT_TO_COOKIE = 'login-sent-to';
-
 /** The login page, set to bring the person back to `from` afterwards. */
 export function loginPath(from: string): string {
   return `/login?next=${encodeURIComponent(from)}`;

@@ -51,6 +51,24 @@ describe('who is signed in', () => {
     expect(await signedInPerson(client)).toBeNull();
   });
 
+  it('fails, rather than saying no one is signed in, when the Auth server turns requests away for a while', async () => {
+    let tooManyRequests = false;
+    const client = await participantClient((input, init) =>
+      tooManyRequests
+        ? Promise.resolve(
+            new Response(JSON.stringify({ code: 429, error_code: 'over_request_rate_limit', msg: 'Too many requests' }), {
+              status: 429,
+              headers: { 'content-type': 'application/json' },
+            }),
+          )
+        : fetch(input, init),
+    );
+
+    tooManyRequests = true;
+
+    await expect(signedInPerson(client)).rejects.toThrow();
+  });
+
   it('fails, rather than saying no one is signed in, when the Auth server cannot be reached', async () => {
     let authServerDown = false;
     const client = await participantClient((input, init) =>
