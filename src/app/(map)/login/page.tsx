@@ -14,6 +14,9 @@ type Props = { searchParams: Promise<{ next?: string; sent?: string; error?: str
 /** One form for both registering and logging in: a new address gets an account at once. */
 export default async function LoginPage({ searchParams }: Props) {
   const { next = '/', sent, error } = await searchParams;
+  // Only the keys written above: `error` comes from the URL, and "constructor" or
+  // "toString" would otherwise find functions on Object.prototype.
+  const errorText = error && Object.hasOwn(ERRORS, error) ? ERRORS[error] : null;
   const sentTo = (await cookies()).get(SENT_TO_COOKIE)?.value;
 
   return (
@@ -40,9 +43,9 @@ export default async function LoginPage({ searchParams }: Props) {
             Logging in lets you add and edit Places. New here? The same email registers you; no one needs to approve
             it.
           </p>
-          {error && ERRORS[error] && (
+          {errorText && (
             <p className="form-error" role="alert">
-              {ERRORS[error]}
+              {errorText}
             </p>
           )}
           <label htmlFor="email">Email</label>

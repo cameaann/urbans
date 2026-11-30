@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { isAuthApiError, isAuthSessionMissingError, type SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * Who is signed in. Registration is open (ADR-0009), so anyone signed in is a
@@ -16,8 +16,14 @@ export type SignedInPerson = {
 /** The person signed in on this client, or null for a reader with no login. */
 export async function signedInPerson(client: SupabaseClient): Promise<SignedInPerson | null> {
   // getUser asks the Auth server, so a forged or revoked session is not trusted.
-  const { data } = await client.auth.getUser();
-  if (!data.user) return null;
+  const { data, error: authError } = await client.auth.getUser();
+  if (authError) {
+    // No session, or one the Auth server refuses (ended, expired, forged): no one is signed in.
+    if (isAuthSessionMissingError(authError)) return null;
+    if (isAuthApiError(authError) && authError.status >= 400 && authError.status < 500) return null;
+    // Anything else, such as the Auth server being unreachable, is a failure, not a logout.
+    throw authError;
+  }
   const { data: isOrganizer, error } = await client.rpc('is_organizer');
   if (error) throw error;
   return { id: data.user.id, email: data.user.email ?? '', role: isOrganizer ? 'organizer' : 'participant' };

@@ -21,10 +21,13 @@ function localKeys(): LocalSupabaseKeys {
 
 const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
 
-/** A reader with no login. */
-export function anonymousClient(): SupabaseClient {
+/**
+ * A reader with no login. `fetchImpl` replaces the network for this client, so a test
+ * can make the Supabase servers unreachable.
+ */
+export function anonymousClient(fetchImpl?: typeof fetch): SupabaseClient {
   const { API_URL, ANON_KEY } = localKeys();
-  return createClient(API_URL, ANON_KEY, noSession);
+  return createClient(API_URL, ANON_KEY, { ...noSession, global: fetchImpl ? { fetch: fetchImpl } : {} });
 }
 
 /** Bypasses row-level security. Only for arranging test data. */
@@ -38,12 +41,19 @@ export function testEmail(): string {
   return `test-${crypto.randomUUID()}@example.test`;
 }
 
+// Accounts the helpers made, removed by deleteTestUsers. Accounts registered through the
+// emailed link are kept by address: the account exists as soon as the link is asked for,
+// before there is an id to keep, and a test may fail in between.
+const createdUsers: string[] = [];
+const registeredEmails: string[] = [];
+
 /**
  * Registers or logs in the way a person does: asks for a login link, finds the email
  * in the local Mailpit, and follows the link's token the way /auth/confirm does.
- * Returns a client signed in as that person.
+ * Returns a client signed in as that person. Remove the account with deleteTestUsers.
  */
 export async function logInWithEmailLink(email: string): Promise<SupabaseClient> {
+  registeredEmails.push(email);
   const { error } = await anonymousClient().auth.signInWithOtp({ email });
   if (error) throw error;
   const link = await loginLinkSentTo(email);
@@ -51,8 +61,8 @@ export async function logInWithEmailLink(email: string): Promise<SupabaseClient>
 }
 
 /** What /auth/confirm does with the token from a login link. */
-async function signInWithTokenHash(tokenHash: string): Promise<SupabaseClient> {
-  const client = anonymousClient();
+async function signInWithTokenHash(tokenHash: string, fetchImpl?: typeof fetch): Promise<SupabaseClient> {
+  const client = anonymousClient(fetchImpl);
   const { error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: 'email' });
   if (error) throw error;
   return client;
@@ -79,14 +89,13 @@ async function loginLinkSentTo(email: string): Promise<URL> {
   throw new Error(`No email reached ${email} in Mailpit.`);
 }
 
-const createdUsers: string[] = [];
-
 /**
  * A signed-in Participant: a fresh account, made and signed in through the Auth admin
- * API so tests don't depend on email. Remove it with deleteTestUsers.
+ * API so tests don't depend on email. `fetchImpl` as in anonymousClient. Remove it with
+ * deleteTestUsers.
  */
-export async function participantClient(): Promise<SupabaseClient> {
-  return (await newSignedInAccount()).client;
+export async function participantClient(fetchImpl?: typeof fetch): Promise<SupabaseClient> {
+  return (await newSignedInAccount(fetchImpl)).client;
 }
 
 /** A signed-in Organizer: a Participant marked as an Organizer by hand, as in README. */
@@ -97,7 +106,7 @@ export async function organizerClient(): Promise<SupabaseClient> {
   return client;
 }
 
-async function newSignedInAccount(): Promise<{ client: SupabaseClient; userId: string }> {
+async function newSignedInAccount(fetchImpl?: typeof fetch): Promise<{ client: SupabaseClient; userId: string }> {
   const admin = serviceRoleClient().auth.admin;
   const email = testEmail();
   const { data: created, error } = await admin.createUser({ email, email_confirm: true });
@@ -105,13 +114,21 @@ async function newSignedInAccount(): Promise<{ client: SupabaseClient; userId: s
   createdUsers.push(created.user.id);
   const { data: link, error: linkError } = await admin.generateLink({ type: 'magiclink', email });
   if (linkError) throw linkError;
-  return { client: await signInWithTokenHash(link.properties.hashed_token), userId: created.user.id };
+  return { client: await signInWithTokenHash(link.properties.hashed_token, fetchImpl), userId: created.user.id };
 }
 
-/** Deletes the accounts this test file made, users added by email link included. */
+/** Deletes the accounts this test file made, those registered by email link included. */
 export async function deleteTestUsers(...extra: string[]): Promise<void> {
   const admin = serviceRoleClient().auth.admin;
-  for (const id of [...createdUsers.splice(0), ...extra]) {
+  const ids = [...createdUsers.splice(0), ...extra];
+  const emails = registeredEmails.splice(0);
+  if (emails.length) {
+    // The local database holds only test data, so one page of 1000 covers it.
+    const { data, error } = await admin.listUsers({ perPage: 1000 });
+    if (error) throw error;
+    ids.push(...data.users.filter((user) => user.email && emails.includes(user.email)).map((user) => user.id));
+  }
+  for (const id of ids) {
     const { error } = await admin.deleteUser(id);
     if (error) throw error;
   }

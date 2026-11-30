@@ -6,14 +6,11 @@ import {
   logInWithEmailLink,
   organizerClient,
   participantClient,
+  serviceRoleClient,
   testEmail,
 } from './local-supabase';
 
-const registered: string[] = [];
-
-afterAll(async () => {
-  await deleteTestUsers(...registered);
-});
+afterAll(() => deleteTestUsers());
 
 describe('who is signed in', () => {
   it('is no one for a reader with no login', async () => {
@@ -25,9 +22,7 @@ describe('who is signed in', () => {
 
     const client = await logInWithEmailLink(email);
 
-    const person = await signedInPerson(client);
-    if (person) registered.push(person.id);
-    expect(person).toMatchObject({ email, role: 'participant' });
+    expect(await signedInPerson(client)).toMatchObject({ email, role: 'participant' });
   });
 
   it('is an Organizer for a person marked as one in the database', async () => {
@@ -44,5 +39,26 @@ describe('who is signed in', () => {
 
     expect(error).not.toBeNull();
     expect((await signedInPerson(client))?.role).toBe('participant');
+  });
+
+  it('is no one once the session was ended elsewhere', async () => {
+    const client = await participantClient();
+    const { data } = await client.auth.getSession();
+
+    const { error } = await serviceRoleClient().auth.admin.signOut(data.session!.access_token, 'global');
+    if (error) throw error;
+
+    expect(await signedInPerson(client)).toBeNull();
+  });
+
+  it('fails, rather than saying no one is signed in, when the Auth server cannot be reached', async () => {
+    let authServerDown = false;
+    const client = await participantClient((input, init) =>
+      authServerDown ? Promise.reject(new TypeError('fetch failed')) : fetch(input, init),
+    );
+
+    authServerDown = true;
+
+    await expect(signedInPerson(client)).rejects.toThrow();
   });
 });

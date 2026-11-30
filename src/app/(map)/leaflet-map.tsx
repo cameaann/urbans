@@ -17,7 +17,15 @@ function savedView(): View {
     const raw = sessionStorage.getItem(VIEW_KEY);
     if (raw) {
       const view = JSON.parse(raw) as View;
-      if (Array.isArray(view.center) && view.center.length === 2 && typeof view.zoom === 'number') return view;
+      // Every value must be a real number: Leaflet throws on null or NaN, and the map would not show.
+      if (
+        Array.isArray(view.center) &&
+        view.center.length === 2 &&
+        view.center.every(Number.isFinite) &&
+        Number.isFinite(view.zoom)
+      ) {
+        return view;
+      }
     }
   } catch {
     // Storage unavailable or malformed: fall back to the default view.
