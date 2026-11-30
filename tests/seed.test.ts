@@ -87,6 +87,23 @@ describe('Matching a Place by name', () => {
     expect(cranes[0].place?.pastMeetups).toHaveLength(2);
   });
 
+  it('of two approved Places with the same name and the same creation time, always matches the same one', async () => {
+    // Inserted in one request, so both get the same created_at.
+    const twin = { name: 'Sample: market square', latitude: 60.1676, longitude: 24.9526, status: 'approved' };
+    const { data: twins, error } = await serviceRoleClient().from('places').insert([twin, twin]).select('id');
+    if (error) throw error;
+    // The match is the one with the lower id; uuids in lower-case hex sort the same as in the database.
+    const [expected] = twins.map((t) => t.id as string).sort();
+    const marketSquare = (date: string) => ({ places: [{ ...twin, pastMeetups: [date] }].map(({ status, ...p }) => p) });
+
+    await seedPlaces(serviceRoleClient(), marketSquare('2024-04-13'));
+    await seedPlaces(serviceRoleClient(), marketSquare('2025-04-12'));
+
+    const withMeetups = (await seededPlaces()).filter((p) => p.place?.pastMeetups.length);
+    expect(withMeetups.map((p) => p.id)).toEqual([expected]);
+    expect(withMeetups[0].place?.pastMeetups.map((m) => m.date)).toEqual(['2025-04-12', '2024-04-13']);
+  });
+
   it('matches "ä" and "ö" however the keyboard wrote them', async () => {
     // One character for "ö" (NFC, as most keyboards write it) ...
     const { data: existing, error } = await serviceRoleClient()

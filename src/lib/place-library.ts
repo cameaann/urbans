@@ -287,9 +287,11 @@ async function approvedPlaceIdsByName(client: SupabaseClient): Promise<Map<strin
     .from('places')
     .select('id, name')
     .eq('status', 'approved')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    // Places added in one statement share created_at; the id decides between them, so every run picks the same one.
+    .order('id', { ascending: false });
   if (error) throw error;
-  // Newest first, so the oldest Place of a name is written last and wins.
+  // Newest first, so the oldest Place of a name (the lowest id on a tie) is written last and wins.
   return new Map(data.map((place) => [nameKey(place.name), place.id]));
 }
 
