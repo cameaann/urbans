@@ -29,17 +29,18 @@ const path = resolve(process.env.INIT_CWD ?? process.cwd(), file);
 const list = parseSeedList(JSON.parse(readFileSync(path, 'utf8')));
 const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
-let result: Awaited<ReturnType<typeof seedPlaces>>;
 try {
-  result = await seedPlaces(client, list);
+  const { placesAdded, pastMeetupsAdded } = await seedPlaces(client, list);
+  console.log(
+    `${list.places.length} Places in ${file}: added ${placesAdded} Places and ${pastMeetupsAdded} Past meetups; the rest were already there.`,
+  );
 } catch (error) {
   // Places are written one by one, so a failure can leave part of the list loaded.
   console.error(error);
-  console.error('\nThe seed stopped partway. Run the same command again: it loads what is missing and adds no duplicates.');
-  process.exit(1);
+  console.error(
+    '\nThe seed stopped partway. If the connection dropped, run the same command again: it loads what is missing' +
+      ' and adds no duplicates. If the same error comes back, check SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.',
+  );
+  // Not process.exit(): on Windows it can crash Node while the database connection is still closing.
+  process.exitCode = 1;
 }
-const { placesAdded, pastMeetupsAdded } = result;
-
-console.log(
-  `${list.places.length} Places in ${file}: added ${placesAdded} Places and ${pastMeetupsAdded} Past meetups; the rest were already there.`,
-);

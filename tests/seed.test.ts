@@ -86,7 +86,38 @@ describe('Matching a Place by name', () => {
     expect(cranes.map((p) => p.id)).toEqual([existing.id]);
     expect(cranes[0].place?.pastMeetups).toHaveLength(2);
   });
+
+  it('matches "ä" and "ö" however the keyboard wrote them', async () => {
+    // One character for "ö" (NFC, as most keyboards write it) ...
+    const { data: existing, error } = await serviceRoleClient()
+      .from('places')
+      .insert({ name: 'Sample: Töölönlahti', latitude: 60.18, longitude: 24.935, status: 'approved' })
+      .select('id')
+      .single();
+    if (error) throw error;
+
+    // ... and "o" plus a combining mark (NFD, as macOS may save it).
+    await seedPlaces(serviceRoleClient(), { places: [{ ...toolo, name: 'Sample: Töölönlahti' }] });
+
+    const places = (await seededPlaces()).filter((p) => p.latitude === 60.18);
+    expect(places.map((p) => p.id)).toEqual([existing.id]);
+  });
+
+  it('keeps one tidy Place even for a list that did not go through parseSeedList', async () => {
+    await seedPlaces(serviceRoleClient(), {
+      places: [
+        { ...toolo, name: ' Sample:  Töölönlahti ' },
+        { ...toolo, name: 'sample: TÖÖLÖNLAHTI', pastMeetups: ['2025-09-06'] },
+      ],
+    });
+
+    const places = (await seededPlaces()).filter((p) => p.latitude === 60.18);
+    expect(places.map((p) => p.name)).toEqual(['Sample: Töölönlahti']);
+    expect(places[0].place?.pastMeetups.map((m) => m.date)).toEqual(['2025-09-06', '2024-08-17']);
+  });
 });
+
+const toolo = { name: 'Sample: Töölönlahti', latitude: 60.18, longitude: 24.935, pastMeetups: ['2024-08-17'] };
 
 describe('Seeding next to a pending Place', () => {
   it('does not match a pending Place of the same name, so the seeded one is approved and the pending one waits', async () => {

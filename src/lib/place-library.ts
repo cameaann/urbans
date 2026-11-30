@@ -161,7 +161,7 @@ const SEED_PLACE_KEYS = ['name', 'latitude', 'longitude', 'pastMeetups'];
 export function parseSeedList(data: unknown, today: Date = new Date()): SeedList {
   if (!isRecord(data) || !Array.isArray(data.places)) throw new Error('A seed list needs a "places" array.');
   refuseOtherKeys(data, SEED_LIST_KEYS, 'the seed list');
-  const places = data.places.map((entry, index) => parseSeedPlace(entry, index, helsinkiDate.format(today)));
+  const places = data.places.map((entry, index) => parseSeedPlace(entry, index, helsinkiCalendarDate(today)));
   // A second entry would be matched to the first by name and its point dropped without a word.
   const seen = new Set<string>();
   for (const { name } of places) {
@@ -171,8 +171,22 @@ export function parseSeedList(data: unknown, today: Date = new Date()): SeedList
   return { places };
 }
 
-// "YYYY-MM-DD" for the date in Helsinki, where the club meets ("en-CA" writes dates that way).
-const helsinkiDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Helsinki', dateStyle: 'short' });
+const helsinkiDateParts = new Intl.DateTimeFormat('en', {
+  timeZone: 'Europe/Helsinki',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * The date in Helsinki, where the club meets, as "YYYY-MM-DD".
+ * Built from its parts: no locale writes that shape by a rule one can rely on.
+ */
+function helsinkiCalendarDate(moment: Date): CalendarDate {
+  const parts = helsinkiDateParts.formatToParts(moment);
+  const part = (type: 'year' | 'month' | 'day') => parts.find((p) => p.type === type)!.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
 
 function parseSeedPlace(entry: unknown, index: number, today: CalendarDate): SeedPlace {
   const where = `places[${index}]`;
@@ -192,9 +206,12 @@ function parseSeedPlace(entry: unknown, index: number, today: CalendarDate): See
   return { name: tidyName(name), latitude, longitude, pastMeetups };
 }
 
-/** A name as it is stored: no spaces around it, single spaces inside. */
+/**
+ * A name as it is stored: no spaces around it, single spaces inside, and letters such as
+ * "ö" as one character (NFC), since macOS may save them as "o" plus a combining mark.
+ */
 function tidyName(name: string): string {
-  return name.trim().replace(/\s+/g, ' ');
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ');
 }
 
 /** What two Place names are compared by: capital letters and extra spaces don't count. */
@@ -236,9 +253,13 @@ export async function seedPlaces(
   let pastMeetupsAdded = 0;
   const approved = await approvedPlaceIdsByName(client);
   for (const seed of list.places) {
-    let placeId = approved.get(nameKey(seed.name)) ?? null;
+    // parseSeedList already tidies names, but a list built in code may not have gone through it.
+    const name = tidyName(seed.name);
+    let placeId = approved.get(nameKey(name)) ?? null;
     if (placeId === null) {
-      placeId = await addSeededPlace(client, seed);
+      placeId = await addSeededPlace(client, { ...seed, name });
+      // A later entry of the same name goes to this Place, not to a second one.
+      approved.set(nameKey(name), placeId);
       placesAdded++;
     }
     if (seed.pastMeetups.length === 0) continue;
