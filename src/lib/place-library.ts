@@ -165,8 +165,8 @@ export function parseSeedList(data: unknown): SeedList {
   // A second entry would be matched to the first by name and its point dropped without a word.
   const seen = new Set<string>();
   for (const { name } of places) {
-    if (seen.has(name)) throw new Error(`"${name}" is in the seed list twice; merge its dates into one entry.`);
-    seen.add(name);
+    if (seen.has(nameKey(name))) throw new Error(`"${name}" is in the seed list twice; merge its dates into one entry.`);
+    seen.add(nameKey(name));
   }
   return { places };
 }
@@ -183,7 +183,17 @@ function parseSeedPlace(entry: unknown, index: number): SeedPlace {
   for (const date of pastMeetups) {
     if (!isCalendarDate(date)) throw new Error(`${where}.pastMeetups has "${date}", which is not a YYYY-MM-DD date.`);
   }
-  return { name: name.trim(), latitude, longitude, pastMeetups };
+  return { name: tidyName(name), latitude, longitude, pastMeetups };
+}
+
+/** A name as it is stored: no spaces around it, single spaces inside. */
+function tidyName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ');
+}
+
+/** What two Place names are compared by: capital letters and extra spaces don't count. */
+function nameKey(name: string): string {
+  return tidyName(name).toLowerCase();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -207,7 +217,8 @@ function isCalendarDate(value: unknown): value is CalendarDate {
 
 /**
  * Loads a SeedList. Seeded Places are approved, with every attribute "not known yet".
- * Safe to run again: an approved Place is matched by name and left as it is (its point
+ * Safe to run again: an approved Place is matched by name, ignoring capital letters and
+ * extra spaces, and left as it is (its point
  * included, since people may have edited it), a Past meetup by Place and date.
  * Needs a client that may write Places and Past meetups.
  */
@@ -217,8 +228,9 @@ export async function seedPlaces(
 ): Promise<{ placesAdded: number; pastMeetupsAdded: number }> {
   let placesAdded = 0;
   let pastMeetupsAdded = 0;
+  const approved = await approvedPlaceIdsByName(client);
   for (const seed of list.places) {
-    let placeId = await findApprovedPlaceByName(client, seed.name);
+    let placeId = approved.get(nameKey(seed.name)) ?? null;
     if (placeId === null) {
       placeId = await addSeededPlace(client, seed);
       placesAdded++;
@@ -240,18 +252,18 @@ export async function seedPlaces(
 
 // Only approved Places match: a Participant's pending Place of the same name keeps waiting
 // for an Organizer, and the seeded one is added next to it as a duplicate to merge later.
-// Duplicate names are allowed (an Organizer merges them later); the oldest one is the match.
-async function findApprovedPlaceByName(client: SupabaseClient, name: string): Promise<string | null> {
+// Names are compared by nameKey, which the database can't do with a plain filter, so all
+// approved names are read once. Duplicate names are allowed (an Organizer merges them
+// later); the oldest one is the match.
+async function approvedPlaceIdsByName(client: SupabaseClient): Promise<Map<string, string>> {
   const { data, error } = await client
     .from('places')
-    .select('id')
-    .eq('name', name)
+    .select('id, name')
     .eq('status', 'approved')
-    .order('created_at')
-    .limit(1)
-    .maybeSingle();
+    .order('created_at', { ascending: false });
   if (error) throw error;
-  return data?.id ?? null;
+  // Newest first, so the oldest Place of a name is written last and wins.
+  return new Map(data.map((place) => [nameKey(place.name), place.id]));
 }
 
 async function addSeededPlace(client: SupabaseClient, seed: SeedPlace): Promise<string> {

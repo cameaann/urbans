@@ -71,6 +71,23 @@ describe('Seeding Places and Past meetups from a reviewed list', () => {
   });
 });
 
+describe('Matching a Place by name', () => {
+  it('matches an approved Place whose name differs only in capital letters and spaces', async () => {
+    const { data: existing, error } = await serviceRoleClient()
+      .from('places')
+      .insert({ name: 'Sample:  Old Harbour  CRANE', latitude: 60.1612, longitude: 24.9571, status: 'approved' })
+      .select('id')
+      .single();
+    if (error) throw error;
+
+    await seedPlaces(serviceRoleClient(), sample());
+
+    const cranes = (await seededPlaces()).filter((p) => p.name.toLowerCase().includes('crane'));
+    expect(cranes.map((p) => p.id)).toEqual([existing.id]);
+    expect(cranes[0].place?.pastMeetups).toHaveLength(2);
+  });
+});
+
 describe('Seeding next to a pending Place', () => {
   it('does not match a pending Place of the same name, so the seeded one is approved and the pending one waits', async () => {
     const { data: pending, error } = await serviceRoleClient()
@@ -96,14 +113,17 @@ describe('The seed list file', () => {
     expect(parseSeedList({ places: [crane] })).toEqual({ places: [crane] });
   });
 
-  it('keeps names without surrounding spaces, so they match on the next run', () => {
-    expect(parseSeedList({ places: [{ ...crane, name: ' Sample: old harbour crane ' }] }).places[0].name).toBe(
+  it('keeps names without surrounding or doubled spaces', () => {
+    expect(parseSeedList({ places: [{ ...crane, name: ' Sample:  old harbour   crane ' }] }).places[0].name).toBe(
       'Sample: old harbour crane',
     );
   });
 
-  it('is refused when two entries have the same name', () => {
+  it('is refused when two entries have the same name, whatever the capital letters and spaces', () => {
     expect(() => parseSeedList({ places: [crane, { ...crane, latitude: 60.2 }] })).toThrow(/Sample: old harbour crane/);
+    expect(() => parseSeedList({ places: [crane, { ...crane, name: 'Sample: Old Harbour  Crane' }] })).toThrow(
+      /Sample: Old Harbour Crane/,
+    );
   });
 
   it('is refused when an entry carries anything else, such as who posted it', () => {

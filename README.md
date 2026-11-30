@@ -36,7 +36,8 @@ npm run dev             # http://localhost:3000
   Past meetup dates ([ADR-0006](docs/adr/0006-cold-start-from-whatsapp-export.md)).
   It needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the environment
   (`npx supabase status` prints both for the local Supabase) and is safe to run
-  again: an approved Place is matched by name and left as it is, a Past meetup by
+  again: an approved Place is matched by name (capital letters and extra spaces
+  don't count) and left as it is, a Past meetup by
   Place and date. Seeded Places are approved, with every attribute "not known
   yet". The file holds only names, points and dates, as in
   [`tests/fixtures/sample-seed-list.json`](tests/fixtures/sample-seed-list.json);
