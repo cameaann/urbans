@@ -1,0 +1,46 @@
+import { PanelClose } from '@/components/panel-close';
+import { sendLoginLink } from './actions';
+
+const ERRORS: Record<string, string> = {
+  email: 'Type your email address.',
+  send: 'The email could not be sent. Try again in a minute.',
+  link: 'That login link has expired or was already used. Ask for a new one below.',
+};
+
+type Props = { searchParams: Promise<{ next?: string; sent?: string; error?: string }> };
+
+/** One form for both registering and logging in: a new address gets an account at once. */
+export default async function LoginPage({ searchParams }: Props) {
+  const { next = '/', sent, error } = await searchParams;
+
+  return (
+    <main className="panel">
+      <PanelClose />
+      <h1 className="panel-heading">Log in</h1>
+      {sent ? (
+        <div className="card-block login-block" role="status">
+          <p>
+            We sent a login link to <strong>{sent}</strong>. Open it on this device to log in.
+          </p>
+          <p className="login-hint">It works once, for one hour. No email? Check spam, or ask again.</p>
+        </div>
+      ) : (
+        <form action={sendLoginLink} className="card-block login-block">
+          <p>
+            Logging in lets you add and edit Places. New here? The same email registers you; no one needs to approve
+            it.
+          </p>
+          {error && ERRORS[error] && (
+            <p className="form-error" role="alert">
+              {ERRORS[error]}
+            </p>
+          )}
+          <label htmlFor="email">Email</label>
+          <input id="email" name="email" type="email" autoComplete="email" required />
+          <input type="hidden" name="next" value={next} />
+          <button type="submit">Email me a login link</button>
+        </form>
+      )}
+    </main>
+  );
+}

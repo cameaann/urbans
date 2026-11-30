@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { getPlace, listPlacesForMap, listPlacesNotVisitedForAWhile } from '@/lib/place-library';
-import { serviceRoleClient, anonymousClient } from './local-supabase';
+import { anonymousClient, deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
 
 const created: string[] = [];
 
@@ -148,5 +148,21 @@ describe('Place library, as an anonymous reader', () => {
       { id: old, name: 'Test: visited long ago', pastMeetupCount: 2, lastPastMeetupOn: '2024-05-20' },
       { id: recent, name: 'Test: recently visited', pastMeetupCount: 1, lastPastMeetupOn: '2026-10-12' },
     ]);
+  });
+});
+
+describe('Place library, as a signed-in person', () => {
+  afterAll(() => deleteTestUsers());
+
+  it.each([
+    ['a Participant', participantClient],
+    ['an Organizer', organizerClient],
+  ])('reads approved Places and their Past meetups as %s, as a reader does', async (_who, signIn) => {
+    const id = await arrangePlace({ name: 'Test: Hietaniemi beach', latitude: 60.172, longitude: 24.91, status: 'approved' });
+    await arrangePastMeetups([{ place_id: id, date: '2026-06-14' }]);
+    const client = await signIn();
+
+    expect(await listPlacesForMap(client)).toContainEqual({ id, name: 'Test: Hietaniemi beach', latitude: 60.172, longitude: 24.91 });
+    expect(await getPlace(client, id)).toMatchObject({ id, pastMeetups: [{ date: '2026-06-14', instagramUrl: null }] });
   });
 });

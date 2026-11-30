@@ -13,7 +13,7 @@ The map of places is the core. The people it is built for first are the
 writing an announcement, and not losing newcomers.
 
 > Status: first version in progress — approved Places on a map, each with its
-> own page. See [`CONTEXT.md`](CONTEXT.md) for the domain and
+> own page; login. See [`CONTEXT.md`](CONTEXT.md) for the domain and
 > [`docs/adr/`](docs/adr/) for the decisions and what was rejected.
 
 ## Running locally
@@ -48,6 +48,25 @@ npm run dev             # http://localhost:3000
 
 The local Supabase uses ports 55420–55429 rather than the CLI's defaults, so it
 can run next to another local Supabase project.
+
+### Logging in locally
+
+Login is by an emailed link ([ADR-0011](docs/adr/0011-login-by-emailed-link.md)).
+The local Supabase sends no real email: open Mailpit at http://127.0.0.1:55424
+to read the login link. Any address works, and a new one is registered at once.
+
+### Making someone an Organizer
+
+There is no UI for roles. An Organizer is a person with a row in
+`public.organizers`. After the person has logged in once, run this in the SQL
+editor of Supabase Studio (http://127.0.0.1:55423 locally):
+
+```sql
+insert into public.organizers (user_id)
+select id from auth.users where email = 'their@email.address';
+```
+
+To take the role away, delete that row. The change shows on the next page load.
 
 ## First version
 

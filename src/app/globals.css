@@ -330,3 +330,77 @@ body {
   margin: 0 auto;
   padding: 1.5rem;
 }
+
+/* ---------- login ---------- */
+
+/* Beside the map's zoom buttons, clear of the panel on the right and the sheet at the bottom. */
+.account {
+  position: absolute;
+  top: 10px;
+  left: 56px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 72px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.account-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account button,
+.login-block button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.account button {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.login-block {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+}
+
+.login-block p {
+  margin: 0;
+}
+
+.login-block input {
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid #b9c2bb;
+  border-radius: 12px;
+}
+
+.login-block button {
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: white;
+}
+
+.login-hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.form-error {
+  color: #a3352a;
+}
