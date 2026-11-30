@@ -42,7 +42,8 @@ npm run dev             # http://localhost:3000
   yet". The file holds only names, points and dates, as in
   [`tests/fixtures/sample-seed-list.json`](tests/fixtures/sample-seed-list.json);
   anything else in it is refused, and so is a date after today. Needs Node.js 23.6
-  or later.
+  or later. If the command stops with an error partway, run it again: it loads
+  what is missing and adds no duplicates.
 
 The local Supabase uses ports 55420–55429 rather than the CLI's defaults, so it
 can run next to another local Supabase project.

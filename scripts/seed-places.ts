@@ -24,7 +24,17 @@ if (!url || !key) {
 
 const list = parseSeedList(JSON.parse(readFileSync(file, 'utf8')));
 const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-const { placesAdded, pastMeetupsAdded } = await seedPlaces(client, list);
+
+let result: Awaited<ReturnType<typeof seedPlaces>>;
+try {
+  result = await seedPlaces(client, list);
+} catch (error) {
+  // Places are written one by one, so a failure can leave part of the list loaded.
+  console.error(error);
+  console.error('\nThe seed stopped partway. Run the same command again: it loads what is missing and adds no duplicates.');
+  process.exit(1);
+}
+const { placesAdded, pastMeetupsAdded } = result;
 
 console.log(
   `${list.places.length} Places in ${file}: added ${placesAdded} Places and ${pastMeetupsAdded} Past meetups; the rest were already there.`,
