@@ -69,6 +69,9 @@ schema and UI copy; don't drift to the synonyms listed as avoided.
   itself once its date has passed), and from an Organizer adding one by hand.
   Participants do not add them; an Organizer may delete one, e.g. a cancelled
   meetup — see [ADR-0010](docs/adr/0010-past-meetups-come-from-the-import-and-held-meetups.md).
+  **A Past meetup is always at an approved Place.** The club meets only at Places
+  it has approved, so a meetup, past or planned, at a pending Place cannot exist.
+  Every Past meetup is therefore public.
   _Avoid: Visit, Session, Event._
 - **Participant** — a signed-in person. May add Places, edit them, add a Place
   image; every one of these is a submission that waits for an Organizer's

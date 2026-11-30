@@ -1,4 +1,6 @@
+import { cookies } from 'next/headers';
 import { PanelClose } from '@/components/panel-close';
+import { SENT_TO_COOKIE } from '@/lib/login';
 import { sendLoginLink } from './actions';
 
 const ERRORS: Record<string, string> = {
@@ -12,6 +14,7 @@ type Props = { searchParams: Promise<{ next?: string; sent?: string; error?: str
 /** One form for both registering and logging in: a new address gets an account at once. */
 export default async function LoginPage({ searchParams }: Props) {
   const { next = '/', sent, error } = await searchParams;
+  const sentTo = (await cookies()).get(SENT_TO_COOKIE)?.value;
 
   return (
     <main className="panel">
@@ -20,7 +23,14 @@ export default async function LoginPage({ searchParams }: Props) {
       {sent ? (
         <div className="card-block login-block" role="status">
           <p>
-            We sent a login link to <strong>{sent}</strong>. Open it on this device to log in.
+            {sentTo ? (
+              <>
+                We sent a login link to <strong>{sentTo}</strong>.
+              </>
+            ) : (
+              'We sent you a login link.'
+            )}{' '}
+            Open it on this device to log in.
           </p>
           <p className="login-hint">It works once, for one hour. No email? Check spam, or ask again.</p>
         </div>

@@ -17,7 +17,9 @@ create table public.past_meetups (
 
 alter table public.past_meetups enable row level security;
 
--- Reading requires no login, and every Past meetup is public.
+-- Reading requires no login, and every Past meetup is public: a Past meetup is
+-- always at an approved Place (CONTEXT.md), so there is none at a pending Place to hide.
+-- Writes that add one refuse a pending Place (issue #13).
 -- No one but the service role writes yet; Organizer writes arrive with their own ticket.
 create policy "Anyone can read past meetups"
   on public.past_meetups
