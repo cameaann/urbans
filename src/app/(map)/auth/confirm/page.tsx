@@ -12,6 +12,7 @@ export default async function ConfirmLoginPage({ searchParams }: Props) {
       <PanelClose />
       <h1 className="panel-heading">Log in</h1>
       <form action={confirmLogin} className="card-block login-block">
+        <p>One more step: press the button to finish logging in.</p>
         <input type="hidden" name="token_hash" value={tokenHash} />
         <button type="submit">Log in to Helsinki Urban Sketchers</button>
       </form>
