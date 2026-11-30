@@ -119,6 +119,23 @@ describe('The seed list file', () => {
     );
   });
 
+  it('is refused when a date has not come yet, since every date in it is a Past meetup', () => {
+    // 30 May 2026, 12:00 in Helsinki.
+    const today = new Date('2026-05-30T09:00:00Z');
+    const withDate = (date: string) => ({ places: [{ ...crane, pastMeetups: [date] }] });
+
+    expect(parseSeedList(withDate('2026-05-30'), today).places[0].pastMeetups).toEqual(['2026-05-30']);
+    expect(() => parseSeedList(withDate('2026-05-31'), today)).toThrow(/places\[0\].*2026-05-31/);
+    expect(() => parseSeedList(withDate('2062-05-30'), today)).toThrow(/2062-05-30/);
+  });
+
+  it('counts today by the Helsinki date, wherever the command runs', () => {
+    // 31 May 2026, 01:00 in Helsinki, but still 30 May in UTC.
+    const justAfterMidnight = new Date('2026-05-30T22:00:00Z');
+
+    expect(() => parseSeedList({ places: [{ ...crane, pastMeetups: ['2026-05-31'] }] }, justAfterMidnight)).not.toThrow();
+  });
+
   it('is refused when two entries have the same name, whatever the capital letters and spaces', () => {
     expect(() => parseSeedList({ places: [crane, { ...crane, latitude: 60.2 }] })).toThrow(/Sample: old harbour crane/);
     expect(() => parseSeedList({ places: [crane, { ...crane, name: 'Sample: Old Harbour  Crane' }] })).toThrow(

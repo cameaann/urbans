@@ -158,10 +158,10 @@ const SEED_PLACE_KEYS = ['name', 'latitude', 'longitude', 'pastMeetups'];
  * Checks a parsed seed list file. Anything beyond names, points and dates is refused,
  * so text copied from the chat cannot slip into the database or the repository.
  */
-export function parseSeedList(data: unknown): SeedList {
+export function parseSeedList(data: unknown, today: Date = new Date()): SeedList {
   if (!isRecord(data) || !Array.isArray(data.places)) throw new Error('A seed list needs a "places" array.');
   refuseOtherKeys(data, SEED_LIST_KEYS, 'the seed list');
-  const places = data.places.map(parseSeedPlace);
+  const places = data.places.map((entry, index) => parseSeedPlace(entry, index, helsinkiDate.format(today)));
   // A second entry would be matched to the first by name and its point dropped without a word.
   const seen = new Set<string>();
   for (const { name } of places) {
@@ -171,7 +171,10 @@ export function parseSeedList(data: unknown): SeedList {
   return { places };
 }
 
-function parseSeedPlace(entry: unknown, index: number): SeedPlace {
+// "YYYY-MM-DD" for the date in Helsinki, where the club meets ("en-CA" writes dates that way).
+const helsinkiDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Helsinki', dateStyle: 'short' });
+
+function parseSeedPlace(entry: unknown, index: number, today: CalendarDate): SeedPlace {
   const where = `places[${index}]`;
   if (!isRecord(entry)) throw new Error(`${where} must be an object.`);
   refuseOtherKeys(entry, SEED_PLACE_KEYS, where);
@@ -182,6 +185,9 @@ function parseSeedPlace(entry: unknown, index: number): SeedPlace {
   if (!Array.isArray(pastMeetups)) throw new Error(`${where}.pastMeetups must be an array of dates.`);
   for (const date of pastMeetups) {
     if (!isCalendarDate(date)) throw new Error(`${where}.pastMeetups has "${date}", which is not a YYYY-MM-DD date.`);
+    // The list is the club's history, so a date after today can only be a typo, such as 2062 for 2026.
+    // "YYYY-MM-DD" strings compare the same way as the dates they name.
+    if (date > today) throw new Error(`${where}.pastMeetups has "${date}", which has not come yet.`);
   }
   return { name: tidyName(name), latitude, longitude, pastMeetups };
 }
