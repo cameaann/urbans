@@ -6,6 +6,7 @@
 // Runs on Node's built-in type stripping, so it imports with .ts extensions and no "@/" alias.
 
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { parseSeedList, seedPlaces } from '../src/lib/place-library.ts';
 
@@ -22,7 +23,10 @@ if (!url || !key) {
   process.exit(1);
 }
 
-const list = parseSeedList(JSON.parse(readFileSync(file, 'utf8')));
+// npm runs the script from the project root; INIT_CWD is the folder the command was typed in,
+// so a relative path means what the maintainer meant.
+const path = resolve(process.env.INIT_CWD ?? process.cwd(), file);
+const list = parseSeedList(JSON.parse(readFileSync(path, 'utf8')));
 const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 
 let result: Awaited<ReturnType<typeof seedPlaces>>;
