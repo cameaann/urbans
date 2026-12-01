@@ -7,11 +7,18 @@ import {
   type PastMeetup,
   type Place,
   type PlaceAttributes,
+  type PlaceChange,
 } from '@/lib/place-library';
 
 type TileState = 'yes' | 'no' | 'unknown';
 
-type Tile = { icon: IconName; name: string; state: TileState };
+/** The four yes-or-no attributes, which show as tiles. */
+type TileAttribute = Exclude<keyof PlaceAttributes, 'indoorOutdoor'>;
+
+type Tile = { attribute: TileAttribute; icon: IconName; name: string; state: TileState };
+
+/** A form action that sets one Place attribute; it reads the form with attributeChangeFromForm. */
+export type SetAttributeAction = (formData: FormData) => void | Promise<void>;
 
 const STATE_TEXT: Record<TileState, { shown: string; spoken: string }> = {
   yes: { shown: 'Yes', spoken: 'yes' },
@@ -19,16 +26,17 @@ const STATE_TEXT: Record<TileState, { shown: string; spoken: string }> = {
   unknown: { shown: '?', spoken: 'not known yet' },
 };
 
-function tile(icon: IconName, name: string, value: boolean | null): Tile {
-  return { icon, name, state: value === null ? 'unknown' : value ? 'yes' : 'no' };
+function tile(attributes: PlaceAttributes, attribute: TileAttribute, icon: IconName, name: string): Tile {
+  const value = attributes[attribute];
+  return { attribute, icon, name, state: value === null ? 'unknown' : value ? 'yes' : 'no' };
 }
 
-function tilesFor({ rainShelter, seating, toiletOrCafe, transportStop }: PlaceAttributes): Tile[] {
+function tilesFor(attributes: PlaceAttributes): Tile[] {
   return [
-    tile('umbrella', 'Rain shelter', rainShelter),
-    tile('chair', 'Somewhere to sit', seating),
-    tile('coffee', 'Toilet or cafe nearby', toiletOrCafe),
-    tile('tram', 'Transport stop nearby', transportStop),
+    tile(attributes, 'rainShelter', 'umbrella', 'Rain shelter'),
+    tile(attributes, 'seating', 'chair', 'Somewhere to sit'),
+    tile(attributes, 'toiletOrCafe', 'coffee', 'Toilet or cafe nearby'),
+    tile(attributes, 'transportStop', 'tram', 'Transport stop nearby'),
   ];
 }
 
@@ -39,7 +47,7 @@ function kindAndSeasonText({ indoorOutdoor }: PlaceAttributes): string {
   return 'Indoor or outdoor not known yet';
 }
 
-function AttributeTile({ tile }: { tile: Tile }) {
+function AttributeTile({ tile, setAttribute }: { tile: Tile; setAttribute?: SetAttributeAction }) {
   const text = STATE_TEXT[tile.state];
   return (
     <li className={`tile tile-${tile.state}`}>
@@ -49,12 +57,105 @@ function AttributeTile({ tile }: { tile: Tile }) {
         {text.shown}
       </span>
       <span className="visually-hidden">: {text.spoken}</span>
+      {setAttribute && (
+        <AttributeChoices
+          action={setAttribute}
+          attribute={tile.attribute}
+          name={tile.name}
+          current={tile.state}
+          choices={TILE_CHOICES}
+        />
+      )}
     </li>
   );
 }
 
+/** One button: the word the form sends, what it shows and says, and the attribute value it stands for. */
+type Choice = { value: string; shown: string; spoken: string; setsTo: PlaceAttributes[keyof PlaceAttributes] };
+
+const TILE_SETS_TO: Record<TileState, boolean | null> = { yes: true, no: false, unknown: null };
+
+const TILE_CHOICES: Choice[] = (['yes', 'no', 'unknown'] as const).map((value) => ({
+  value,
+  ...STATE_TEXT[value],
+  setsTo: TILE_SETS_TO[value],
+}));
+
+const INDOOR_OUTDOOR_CHOICES: Choice[] = [
+  { value: 'indoor', shown: 'Indoor', spoken: 'indoor', setsTo: 'indoor' },
+  { value: 'outdoor', shown: 'Outdoor', spoken: 'outdoor', setsTo: 'outdoor' },
+  { value: 'unknown', shown: 'Not known yet', spoken: 'not known yet', setsTo: null },
+];
+
+const TILE_ATTRIBUTES: TileAttribute[] = ['rainShelter', 'seating', 'toiletOrCafe', 'transportStop'];
+
+/**
+ * The one-attribute change a Place card button asks for. The card decides what its
+ * forms send, so reading them back lives here too. Null for a form the card never sends.
+ */
+export function attributeChangeFromForm(formData: FormData): PlaceChange | null {
+  const attribute = String(formData.get('attribute') ?? '');
+  const value = String(formData.get('value') ?? '');
+  const choices =
+    attribute === 'indoorOutdoor'
+      ? INDOOR_OUTDOOR_CHOICES
+      : (TILE_ATTRIBUTES as string[]).includes(attribute)
+        ? TILE_CHOICES
+        : [];
+  const choice = choices.find((c) => c.value === value);
+  return choice ? { [attribute]: choice.setsTo } : null;
+}
+
+/**
+ * Buttons that set one attribute. "Not known yet" shows them at once, so filling it in
+ * is one press; a known value hides them behind "Change", so the card stays calm.
+ * The value the attribute already has is not offered.
+ */
+function AttributeChoices({
+  action,
+  attribute,
+  name,
+  current,
+  choices,
+}: {
+  action: SetAttributeAction;
+  attribute: keyof PlaceAttributes;
+  name: string;
+  current: string;
+  choices: Choice[];
+}) {
+  const form = (
+    <form action={action} className="attribute-choices">
+      <input type="hidden" name="attribute" value={attribute} />
+      {choices
+        .filter((choice) => choice.value !== current)
+        .map((choice) => (
+          <button key={choice.value} type="submit" name="value" value={choice.value} aria-label={`${name}: ${choice.spoken}`}>
+            {choice.shown}
+          </button>
+        ))}
+    </form>
+  );
+  if (current === 'unknown') return form;
+  return (
+    <details className="attribute-change">
+      <summary aria-label={`Change ${name}`}>Change</summary>
+      {form}
+    </details>
+  );
+}
+
 /** The Place card: image slot, name, indoor or outdoor with its season, attribute tiles, description, Past meetups. */
-export function PlaceCard({ place, today }: { place: Place; today: Date }) {
+export function PlaceCard({
+  place,
+  today,
+  setAttribute,
+}: {
+  place: Place;
+  today: Date;
+  /** Given only to someone who may set attributes; without it the card is for reading. */
+  setAttribute?: SetAttributeAction;
+}) {
   const tiles = tilesFor(place.attributes);
   return (
     <article className="place-card">
@@ -66,7 +167,18 @@ export function PlaceCard({ place, today }: { place: Place; today: Date }) {
           <span>No image yet</span>
         </div>
         <h1>{place.name}</h1>
-        <p className="place-kind">{kindAndSeasonText(place.attributes)}</p>
+        <div className="place-kind">
+          <p>{kindAndSeasonText(place.attributes)}</p>
+          {setAttribute && (
+            <AttributeChoices
+              action={setAttribute}
+              attribute="indoorOutdoor"
+              name="Indoor or outdoor"
+              current={place.attributes.indoorOutdoor ?? 'unknown'}
+              choices={INDOOR_OUTDOOR_CHOICES}
+            />
+          )}
+        </div>
         {place.description && <p className="description">{place.description}</p>}
       </div>
 
@@ -79,7 +191,7 @@ export function PlaceCard({ place, today }: { place: Place; today: Date }) {
 
       <ul className="tiles" aria-label="Place attributes">
         {tiles.map((t) => (
-          <AttributeTile key={t.name} tile={t} />
+          <AttributeTile key={t.name} tile={t} setAttribute={setAttribute} />
         ))}
       </ul>
       {tiles.some((t) => t.state === 'unknown') && (

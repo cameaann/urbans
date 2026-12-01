@@ -333,12 +333,23 @@ body {
 
 /* ---------- login ---------- */
 
-/* Beside the map's zoom buttons, clear of the panel on the right and the sheet at the bottom. */
-.account {
+/*
+ * The account control and, for Organizers, "Add a Place": beside the map's zoom buttons,
+ * clear of the panel on the right and the sheet at the bottom.
+ */
+.map-controls {
   position: absolute;
   top: 10px;
   left: 56px;
   z-index: 1000;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: calc(100vw - 72px);
+}
+
+.account,
+.map-button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -403,4 +414,133 @@ body {
 
 .form-error {
   color: #a3352a;
+}
+
+/* ---------- Adding and editing Places ---------- */
+
+.map-button {
+  font-weight: 500;
+}
+
+/* While a point is being picked, the map is a surface to click on. */
+.map-picking {
+  cursor: crosshair;
+}
+
+/* The point being picked: a pin whose tip is the point (iconAnchor in leaflet-map.tsx). */
+.picked-point span {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border-radius: 50% 50% 50% 0;
+  transform: translateY(2px) rotate(-45deg);
+  background: #b4383a;
+  border: 3px solid white;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: grab;
+}
+
+.place-form {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+}
+
+.place-form input,
+.place-form textarea {
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid #b9c2bb;
+  border-radius: 12px;
+  background: white;
+}
+
+.place-form > button {
+  font: inherit;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: white;
+  cursor: pointer;
+}
+
+.point-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.point-fields legend,
+.point-fields .form-hint {
+  grid-column: 1 / -1;
+}
+
+.point-fields legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.coordinate {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.coordinate input {
+  min-width: 0;
+  color: var(--ink);
+}
+
+.form-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.panel-note {
+  margin: 12px 4px;
+  padding: 0;
+}
+
+.card-block.panel-note {
+  padding: 16px 18px;
+}
+
+/* Setting an attribute from the Place card (Organizers). */
+.attribute-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.attribute-choices button {
+  font: inherit;
+  font-size: 14px;
+  padding: 4px 12px;
+  border: 1px solid #b9c2bb;
+  border-radius: 999px;
+  background: white;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.attribute-change {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.attribute-change summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.place-kind p {
+  margin: 0;
 }

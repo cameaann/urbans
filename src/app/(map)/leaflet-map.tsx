@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { MapPlace } from '@/lib/place-library';
+import { usePointPicking } from './point-picker';
 
 const DEFAULT_VIEW = { center: [60.1699, 24.9384] as L.LatLngTuple, zoom: 12 };
 const VIEW_KEY = 'urbans:map-view';
@@ -46,6 +47,10 @@ const MARKER: L.CircleMarkerOptions = { radius: 9, weight: 2, fillOpacity: 0.8 }
 const OPEN_MARKER: L.CircleMarkerOptions = { radius: 13, weight: 4, fillOpacity: 1, color: '#b4383a' };
 const MARGIN = 24;
 
+// The point being picked: a pin drawn in CSS (globals.css), since Leaflet's own marker
+// images break in bundlers. Its tip, at the bottom centre, is the point.
+const PICKED_ICON = L.divIcon({ className: 'picked-point', html: '<span></span>', iconSize: [28, 36], iconAnchor: [14, 36] });
+
 /** How much of the map's bottom and right edges the open panel covers, in pixels. */
 function uncoveredPadding(): L.PointTuple {
   const panel = document.querySelector('.panel')?.getBoundingClientRect();
@@ -59,7 +64,9 @@ export default function LeafletMap({ places }: { places: MapPlace[] }) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const router = useRouter();
-  const openId = usePathname().match(/^\/places\/([^/]+)$/)?.[1] ?? null;
+  // A Place page, or its edit page: either way that Place is the open one.
+  const openId = usePathname().match(/^\/places\/([^/]+)/)?.[1] ?? null;
+  const { picking, point, setPoint } = usePointPicking();
 
   // The map itself is created once; markers below follow `places`.
   useEffect(() => {
@@ -91,13 +98,52 @@ export default function LeafletMap({ places }: { places: MapPlace[] }) {
       // Circle markers need no image files, which bundlers tend to break.
       L.circleMarker([place.latitude, place.longitude], style)
         .bindTooltip(label)
-        .on('click', () => router.push(`/places/${place.id}`))
+        // While a point is being picked, a click on a marker picks the point there (the map
+        // hears the click too) instead of leaving the form.
+        .on('click', () => {
+          if (!picking) router.push(`/places/${place.id}`);
+        })
         .addTo(markers);
     }
     return () => {
       markers.remove();
     };
-  }, [map, places, router, openId]);
+  }, [map, places, router, openId, picking]);
+
+  // While a form is picking a point, a click on the map puts it there.
+  useEffect(() => {
+    if (!map || !picking) return;
+    const container = map.getContainer();
+    container.classList.add('map-picking');
+    const pick = (event: L.LeafletMouseEvent) => setPoint({ latitude: event.latlng.lat, longitude: event.latlng.lng });
+    map.on('click', pick);
+    return () => {
+      map.off('click', pick);
+      container.classList.remove('map-picking');
+    };
+  }, [map, picking, setPoint]);
+
+  // The picked point, as a marker that can be dragged to move it.
+  const latitude = point?.latitude ?? NaN;
+  const longitude = point?.longitude ?? NaN;
+  useEffect(() => {
+    // A half-typed coordinate is not a point yet; Leaflet throws on NaN.
+    if (!map || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    const marker = L.marker([latitude, longitude], {
+      icon: PICKED_ICON,
+      draggable: true,
+      keyboard: false,
+      title: 'The point being picked; drag to move it',
+    }).addTo(map);
+    marker.on('dragend', () => {
+      const { lat, lng } = marker.getLatLng();
+      setPoint({ latitude: lat, longitude: lng });
+    });
+    map.panInside(marker.getLatLng(), { paddingTopLeft: [MARGIN, MARGIN], paddingBottomRight: uncoveredPadding() });
+    return () => {
+      marker.remove();
+    };
+  }, [map, latitude, longitude, setPoint]);
 
   // Bring the open Place into the part of the map the panel does not cover.
   useEffect(() => {

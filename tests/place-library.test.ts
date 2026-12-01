@@ -85,6 +85,7 @@ describe('Place library, as an anonymous reader', () => {
     expect(place).toEqual({
       id,
       name: 'Test: Kaivopuisto shore',
+      point: { latitude: 60.1565, longitude: 24.955 },
       description: 'View to the sea fortress islands. Windy.',
       attributes: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true },
       pastMeetups: [],

@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * The Place library: all reading and writing of Places, and of the Past meetups
@@ -64,6 +64,7 @@ export type PastMeetup = {
 export type Place = {
   id: string;
   name: string;
+  point: { latitude: number; longitude: number };
   description: string | null;
   attributes: PlaceAttributes;
   /** Newest first. */
@@ -113,7 +114,7 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
   const { data, error } = await client
     .from('places')
     .select(
-      'id, name, description, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop, past_meetups (date, instagram_url)',
+      'id, name, latitude, longitude, description, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop, past_meetups (date, instagram_url)',
     )
     .eq('id', id)
     .order('date', { referencedTable: 'past_meetups', ascending: false })
@@ -123,6 +124,7 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
   return {
     id: data.id,
     name: data.name,
+    point: { latitude: data.latitude, longitude: data.longitude },
     description: data.description,
     attributes: {
       indoorOutdoor: data.indoor_outdoor,
@@ -133,6 +135,128 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
     },
     pastMeetups: data.past_meetups.map((meetup) => ({ date: meetup.date, instagramUrl: meetup.instagram_url })),
   };
+}
+
+/**
+ * What became of a write: applied at once (an Organizer's), or saved as a submission
+ * that waits for an Organizer (a Participant's, ADR-0009).
+ */
+export type WriteOutcome = 'applied' | 'submitted';
+
+/**
+ * The database refused a write: no one is signed in, or the person may not make this change.
+ * Row-level security decides (ADR-0002); this only names its answer.
+ */
+export class WriteRefused extends Error {
+  constructor(what: string, options?: ErrorOptions) {
+    super(`Not allowed to ${what}.`, options);
+    this.name = 'WriteRefused';
+  }
+}
+
+// Postgres "insufficient_privilege": a missing grant, or a row-level security policy saying no.
+const INSUFFICIENT_PRIVILEGE = '42501';
+
+function refusedOr(error: PostgrestError, what: string): Error {
+  return error.code === INSUFFICIENT_PRIVILEGE ? new WriteRefused(what, { cause: error }) : error;
+}
+
+/** What a person typed cannot be a Place; the message says why, in words to show them. */
+export class InvalidPlace extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidPlace';
+  }
+}
+
+function checkedName(name: string): string {
+  const tidy = tidyName(name);
+  if (tidy === '') throw new InvalidPlace('A Place needs a name.');
+  return tidy;
+}
+
+function checkPoint(latitude: number, longitude: number) {
+  if (!isNumberBetween(latitude, -90, 90) || !isNumberBetween(longitude, -180, 180)) {
+    throw new InvalidPlace('Pick the point on the map.');
+  }
+}
+
+/** A new Place: a name and a point; everything else may stay "not known yet". */
+export type NewPlace = {
+  name: string;
+  latitude: number;
+  longitude: number;
+};
+
+/** Adds a Place. Duplicates are allowed: an Organizer merges them later. */
+export async function addPlace(
+  client: SupabaseClient,
+  place: NewPlace,
+): Promise<{ placeId: string; outcome: WriteOutcome }> {
+  const name = checkedName(place.name);
+  checkPoint(place.latitude, place.longitude);
+  const { data, error } = await client
+    .from('places')
+    .insert({ name, latitude: place.latitude, longitude: place.longitude, status: 'approved' })
+    .select('id')
+    .single();
+  if (error) throw refusedOr(error, 'add a Place');
+  return { placeId: data.id, outcome: 'applied' };
+}
+
+/**
+ * A change to a Place: only the fields given are changed. An attribute set to null goes
+ * back to "not known yet"; a field left out (undefined) stays as it is.
+ */
+export type PlaceChange = Partial<PlaceAttributes> & {
+  name?: string;
+  latitude?: number;
+  longitude?: number;
+  description?: string | null;
+};
+
+/** Changes a Place, field by field. */
+export async function updatePlace(
+  client: SupabaseClient,
+  placeId: string,
+  change: PlaceChange,
+): Promise<{ outcome: WriteOutcome }> {
+  const { data, error } = await client
+    .from('places')
+    .update(placeColumns(change))
+    .eq('id', placeId)
+    .select('id');
+  if (error) throw refusedOr(error, 'change this Place');
+  // Row-level security skips rows a person may not update rather than raising an error,
+  // so a change that touched nothing was refused (or there is no such Place).
+  if (data.length === 0) throw new WriteRefused('change this Place');
+  return { outcome: 'applied' };
+}
+
+/** A description as it is stored: no spaces around it, and none at all rather than an empty one. */
+function tidyDescription(description: string | null): string | null {
+  const tidy = description?.trim() ?? '';
+  return tidy === '' ? null : tidy;
+}
+
+/** The columns a PlaceChange sets; a field left out is not sent, so the database keeps it. */
+function placeColumns(change: PlaceChange): Record<string, unknown> {
+  // A point may change one coordinate at a time; whichever is given must be on the map.
+  if (change.latitude !== undefined || change.longitude !== undefined) {
+    checkPoint(change.latitude ?? 0, change.longitude ?? 0);
+  }
+  const columns = {
+    name: change.name === undefined ? undefined : checkedName(change.name),
+    latitude: change.latitude,
+    longitude: change.longitude,
+    description: change.description === undefined ? undefined : tidyDescription(change.description),
+    indoor_outdoor: change.indoorOutdoor,
+    rain_shelter: change.rainShelter,
+    seating: change.seating,
+    toilet_or_cafe: change.toiletOrCafe,
+    transport_stop: change.transportStop,
+  };
+  return Object.fromEntries(Object.entries(columns).filter(([, value]) => value !== undefined));
 }
 
 /**

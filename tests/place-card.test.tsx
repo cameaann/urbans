@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { PlaceCard } from '@/components/place-card';
-import type { Place } from '@/lib/place-library';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { attributeChangeFromForm, PlaceCard } from '@/components/place-card';
+import type { Place, PlaceChange } from '@/lib/place-library';
 
 afterEach(cleanup);
 
@@ -11,6 +11,7 @@ const JULY = new Date('2026-07-15T12:00:00Z');
 const nothingKnown: Place = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Hakaniemi Market Hall',
+  point: { latitude: 60.1795, longitude: 24.951 },
   description: null,
   attributes: { indoorOutdoor: null, rainShelter: null, seating: null, toiletOrCafe: null, transportStop: null },
   pastMeetups: [],
@@ -121,6 +122,78 @@ describe('Place card', () => {
   it('shows the description when there is one', () => {
     render(<PlaceCard place={{ ...nothingKnown, description: 'Warm, with a cafe upstairs.' }} today={JULY} />);
     expect(screen.getByText('Warm, with a cafe upstairs.')).toBeTruthy();
+  });
+
+  describe('setting attributes', () => {
+    /** Stands in for the server action: records the change each submitted form asks for. */
+    function recordingAction() {
+      const sent: (PlaceChange | null)[] = [];
+      const action = vi.fn(async (data: FormData) => {
+        sent.push(attributeChangeFromForm(data));
+      });
+      return { action, sent };
+    }
+
+    it('offers no way to set them to a reader', () => {
+      render(<PlaceCard place={kaivopuisto} today={JULY} />);
+
+      expect(screen.queryAllByRole('button')).toEqual([]);
+    });
+
+    it('lets a not-known-yet tile be filled in directly', async () => {
+      const { action, sent } = recordingAction();
+      render(<PlaceCard place={kaivopuisto} today={JULY} setAttribute={action} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Toilet or cafe nearby: yes' }));
+
+      await waitFor(() => expect(sent).toEqual([{ toiletOrCafe: true }]));
+    });
+
+    it('lets a known tile be changed, or set back to not known yet', async () => {
+      const { action, sent } = recordingAction();
+      render(<PlaceCard place={kaivopuisto} today={JULY} setAttribute={action} />);
+
+      fireEvent.click(screen.getByLabelText('Change Somewhere to sit'));
+      fireEvent.click(screen.getByRole('button', { name: 'Somewhere to sit: not known yet' }));
+      await waitFor(() => expect(sent).toEqual([{ seating: null }]));
+
+      // The value it already has is not offered again.
+      expect(screen.queryByRole('button', { name: 'Somewhere to sit: yes' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Somewhere to sit: no' })).toBeTruthy();
+    });
+
+    it('lets indoor or outdoor be filled in when not known yet', async () => {
+      const { action, sent } = recordingAction();
+      render(<PlaceCard place={nothingKnown} today={JULY} setAttribute={action} />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Indoor or outdoor: outdoor' }));
+
+      await waitFor(() => expect(sent).toEqual([{ indoorOutdoor: 'outdoor' }]));
+    });
+
+    it('lets a known indoor or outdoor be changed, or set back to not known yet', async () => {
+      const { action, sent } = recordingAction();
+      render(<PlaceCard place={kaivopuisto} today={JULY} setAttribute={action} />);
+
+      fireEvent.click(screen.getByLabelText('Change Indoor or outdoor'));
+      expect(screen.getByRole('button', { name: 'Indoor or outdoor: indoor' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Indoor or outdoor: not known yet' }));
+
+      await waitFor(() => expect(sent).toEqual([{ indoorOutdoor: null }]));
+    });
+
+    it('reads no change from a form the card never sends', () => {
+      const form = (fields: Record<string, string>) => {
+        const data = new FormData();
+        for (const [key, value] of Object.entries(fields)) data.set(key, value);
+        return data;
+      };
+
+      expect(attributeChangeFromForm(form({ attribute: 'seating', value: 'outdoor' }))).toBeNull();
+      expect(attributeChangeFromForm(form({ attribute: 'indoorOutdoor', value: 'yes' }))).toBeNull();
+      expect(attributeChangeFromForm(form({ attribute: 'name', value: 'yes' }))).toBeNull();
+      expect(attributeChangeFromForm(form({}))).toBeNull();
+    });
   });
 
   describe('Past meetups', () => {
