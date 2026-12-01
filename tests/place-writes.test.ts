@@ -169,7 +169,8 @@ describe('an Organizer edits a Place', () => {
     const openedWith = { name: 'Test: Kallio library', description: null, latitude: 60.184, longitude: 24.95 };
 
     expect(changesFrom(openedWith, { ...openedWith, name: '  Test:  Kallio library ', description: '  ' })).toEqual({});
-    expect(changesFrom(openedWith, { ...openedWith, latitude: 60.185 })).toEqual({ latitude: 60.185 });
+    // A point is one thing: if it moved at all, both coordinates go, so they stay a pair.
+    expect(changesFrom(openedWith, { ...openedWith, latitude: 60.185 })).toEqual({ latitude: 60.185, longitude: 24.95 });
   });
 
   it('clears the description when it is left empty', async () => {

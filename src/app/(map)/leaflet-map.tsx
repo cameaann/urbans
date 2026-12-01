@@ -46,6 +46,8 @@ function saveView(map: L.Map) {
 const MARKER: L.CircleMarkerOptions = { radius: 9, weight: 2, fillOpacity: 0.8 };
 const OPEN_MARKER: L.CircleMarkerOptions = { radius: 13, weight: 4, fillOpacity: 1, color: '#b4383a' };
 const MARGIN = 24;
+/** How close the map comes to a place found by search: street level, so the spot is clear. */
+const FOUND_ZOOM = 17;
 
 // The point being picked: a pin drawn in CSS (globals.css), since Leaflet's own marker
 // images break in bundlers. Its tip, at the bottom centre, is the point.
@@ -67,7 +69,7 @@ export default function LeafletMap({ places }: { places: MapPlace[] }) {
   // A Place page, or its edit page: either way that Place is the open one. Only an id
   // counts, so /places/new and /places/not-visited open none.
   const openId = usePathname().match(/^\/places\/([0-9a-f-]{36})(?:\/edit)?$/i)?.[1] ?? null;
-  const { picking, point, setPoint } = usePointPicking();
+  const { picking, point, jump, setPoint } = usePointPicking();
 
   // The map itself is created once; markers below follow `places`.
   useEffect(() => {
@@ -124,11 +126,22 @@ export default function LeafletMap({ places }: { places: MapPlace[] }) {
     };
   }, [map, picking, setPoint]);
 
-  // The picked point, as a marker that can be dragged to move it.
   const latitude = point?.latitude ?? NaN;
   const longitude = point?.longitude ?? NaN;
+
+  // After a search, go to the place found and zoom in close enough to see where the
+  // marker stands: it may be far outside the view. Runs before the marker effect below,
+  // which then only nudges the point out from under the panel.
   useEffect(() => {
-    // A half-typed coordinate is not a point yet; Leaflet throws on NaN.
+    if (!map || jump === 0 || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    map.setView([latitude, longitude], Math.max(map.getZoom(), FOUND_ZOOM), { animate: false });
+    map.panInside([latitude, longitude], { paddingTopLeft: [MARGIN, MARGIN], paddingBottomRight: uncoveredPadding() });
+    // Only on a new search result: a click or a drag must not move the map.
+  }, [map, jump]);
+
+  // The picked point, as a marker that can be dragged to move it.
+  useEffect(() => {
+    // Before the first click or search there is no point; Leaflet throws on NaN.
     if (!map || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
     const marker = L.marker([latitude, longitude], {
       icon: PICKED_ICON,

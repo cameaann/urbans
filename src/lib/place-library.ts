@@ -61,10 +61,13 @@ export type PastMeetup = {
   instagramUrl: string | null;
 };
 
+/** A point on the map. */
+export type Point = { latitude: number; longitude: number };
+
 export type Place = {
   id: string;
   name: string;
-  point: { latitude: number; longitude: number };
+  point: Point;
   description: string | null;
   attributes: PlaceAttributes;
   /** Newest first. */
@@ -234,9 +237,13 @@ export function changesFrom(openedWith: PlaceFormValues, submitted: PlaceFormVal
   if (tidyDescription(submitted.description) !== tidyDescription(openedWith.description)) {
     change.description = submitted.description;
   }
-  // A broken coordinate (NaN) never equals the old one, so it is sent and refused.
-  if (submitted.latitude !== openedWith.latitude) change.latitude = submitted.latitude;
-  if (submitted.longitude !== openedWith.longitude) change.longitude = submitted.longitude;
+  // A point is one thing: if it moved at all, both coordinates are sent, so a newer move by
+  // someone else is never half kept. A broken coordinate (NaN) never equals the old one,
+  // so it is sent and refused.
+  if (submitted.latitude !== openedWith.latitude || submitted.longitude !== openedWith.longitude) {
+    change.latitude = submitted.latitude;
+    change.longitude = submitted.longitude;
+  }
   return change;
 }
 

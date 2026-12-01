@@ -1,20 +1,25 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import type { Point } from '@/lib/place-library';
+import type { MapSuggestion } from '@/lib/place-search';
+import { MapSearch } from './map-search';
 
 /**
  * Picking a Place's point. A form that needs a point (add a Place, edit one) turns
  * picking on; while it is on, the map sets the point on a click and moves it when the
- * marker is dragged, and the form shows the same point in its coordinate fields.
+ * marker is dragged, and a search by name can put it on a place it finds.
  * The map sits in the layout and the form in the page, so the point lives here, above both.
  */
 
-export type Point = { latitude: number; longitude: number };
+/**
+ * null: no form is picking. Otherwise the point picked so far (null before the first one),
+ * and `jump`, which grows each time the map should go to the point rather than only show it:
+ * after a search, the place found may be far outside the view.
+ */
+type Picking = { point: Point | null; jump: number } | null;
 
-/** null: no form is picking. Otherwise the point picked so far, or null before the first click. */
-type Picking = { point: Point | null } | null;
-
-const PickingContext = createContext<{ picking: Picking; setPicking: (picking: Picking) => void }>({
+const PickingContext = createContext<{ picking: Picking; setPicking: (update: (current: Picking) => Picking) => void }>({
   picking: null,
   setPicking: () => {},
 });
@@ -24,12 +29,15 @@ export function PointPickerProvider({ children }: { children: ReactNode }) {
   return <PickingContext.Provider value={{ picking, setPicking }}>{children}</PickingContext.Provider>;
 }
 
-/** For the map: whether a form is picking, the point so far, and how to set it. */
-export function usePointPicking(): { picking: boolean; point: Point | null; setPoint: (point: Point) => void } {
+/** For the map: whether a form is picking, the point so far, when to go to it, and how to set it. */
+export function usePointPicking(): { picking: boolean; point: Point | null; jump: number; setPoint: (point: Point) => void } {
   const { picking, setPicking } = useContext(PickingContext);
   // Stable, so the map's effects that use it run only when picking starts or stops.
-  const setPoint = useCallback((point: Point) => setPicking({ point: rounded(point) }), [setPicking]);
-  return { picking: picking !== null, point: picking?.point ?? null, setPoint };
+  const setPoint = useCallback(
+    (point: Point) => setPicking((current) => ({ point: rounded(point), jump: current?.jump ?? 0 })),
+    [setPicking],
+  );
+  return { picking: picking !== null, point: picking?.point ?? null, jump: picking?.jump ?? 0, setPoint };
 }
 
 // Six decimals is about 10 cm: finer than anyone can click.
@@ -39,80 +47,38 @@ function rounded({ latitude, longitude }: Point): Point {
 }
 
 /**
- * The point fields of a Place form: latitude and longitude, filled in by the map and
- * sent with the form. They can also be typed in, which is the keyboard's way to set the point.
+ * The point part of a Place form: a search by name, and a line saying what to do on the
+ * map. The point itself goes with the form in hidden fields; people never see coordinates.
+ * `onFound` hears which place a search found, so the form can use its name.
  */
-export function PointFields({ initial }: { initial: Point | null }) {
+export function PointFields({ initial, onFound }: { initial: Point | null; onFound?: (found: MapSuggestion) => void }) {
   const { picking, setPicking } = useContext(PickingContext);
 
-  // Picking is on while the form is on the page.
+  // Picking is on while the form is on the page; an edit starts at the Place's own point.
   useEffect(() => {
-    setPicking({ point: initial });
-    return () => setPicking(null);
-    // Only on mount: later points come from the map or the fields.
+    setPicking(() => ({ point: initial, jump: 0 }));
+    return () => setPicking(() => null);
+    // Only on mount: later points come from the map or the search.
   }, []);
 
   const point = picking?.point ?? initial;
+  const found = (suggestion: MapSuggestion) => {
+    // Go there: the place found may be outside what the map shows now.
+    setPicking((current) => ({ point: rounded(suggestion.point), jump: (current?.jump ?? 0) + 1 }));
+    onFound?.(suggestion);
+  };
+
   return (
     <fieldset className="point-fields">
-      <legend>Point on the map</legend>
-      <p className="form-hint">
-        {point ? 'Drag the marker to move it, or click the map elsewhere.' : 'Click the map where the Place is.'}
+      <legend>Where it is</legend>
+      <MapSearch onPick={found} />
+      <p className="form-hint" role="status">
+        {point
+          ? 'The marker shows where the Place is. Drag it to adjust, or click the map elsewhere.'
+          : 'Search above, or find the place on the map and click it.'}
       </p>
-      <CoordinateField
-        label="Latitude"
-        name="latitude"
-        value={point?.latitude ?? null}
-        onChange={(latitude) => setPicking({ point: { latitude, longitude: point?.longitude ?? NaN } })}
-      />
-      <CoordinateField
-        label="Longitude"
-        name="longitude"
-        value={point?.longitude ?? null}
-        onChange={(longitude) => setPicking({ point: { latitude: point?.latitude ?? NaN, longitude } })}
-      />
+      <input type="hidden" name="latitude" value={point?.latitude ?? ''} />
+      <input type="hidden" name="longitude" value={point?.longitude ?? ''} />
     </fieldset>
-  );
-}
-
-/**
- * One coordinate. It keeps what is typed as text, so "60." or "60.10" stay as typed,
- * and takes a new value only when the map moves the point to a different number.
- */
-function CoordinateField({
-  label,
-  name,
-  value,
-  onChange,
-}: {
-  label: string;
-  name: string;
-  value: number | null;
-  onChange: (value: number) => void;
-}) {
-  const [typed, setTyped] = useState(value === null || Number.isNaN(value) ? '' : String(value));
-  const [shown, setShown] = useState(value);
-  if (value !== shown && !(Number.isNaN(value) && Number.isNaN(shown))) {
-    // The map moved the point: show its number unless the text already says it.
-    setShown(value);
-    if (Number(typed) !== value) setTyped(value === null || Number.isNaN(value) ? '' : String(value));
-  }
-  return (
-    <label className="coordinate">
-      {label}
-      <input
-        name={name}
-        inputMode="decimal"
-        autoComplete="off"
-        required
-        value={typed}
-        onChange={(event) => {
-          setTyped(event.target.value);
-          const number = event.target.value.trim() === '' ? NaN : Number(event.target.value);
-          setShown(number);
-          onChange(number);
-        }}
-      />
-    </label>
   );
 }

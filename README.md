@@ -97,6 +97,7 @@ filter is nearly free to add later.
 | Framework | Next.js (App Router) + TypeScript — [ADR-0001](docs/adr/0001-nextjs-over-vite-spa.md) |
 | Data, auth, storage | Supabase (Postgres, row-level security) — [ADR-0002](docs/adr/0002-supabase-for-data-auth-and-storage.md) |
 | Map | Leaflet + OpenStreetMap tiles — [ADR-0003](docs/adr/0003-leaflet-with-openstreetmap-tiles.md) |
+| Map search | Photon (OpenStreetMap data, no key) — [ADR-0012](docs/adr/0012-map-search-with-photon.md) |
 | Hosting | Vercel |
 
 Reading the app needs no login; login gates writes only.

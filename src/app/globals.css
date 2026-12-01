@@ -467,16 +467,10 @@ body {
 
 .point-fields {
   display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin: 0;
   padding: 0;
   border: 0;
-}
-
-.point-fields legend,
-.point-fields .form-hint {
-  grid-column: 1 / -1;
 }
 
 .point-fields legend {
@@ -484,16 +478,65 @@ body {
   margin-bottom: 4px;
 }
 
-.coordinate {
+/* Searching the map by name: a field with its list of places found under it. */
+.map-search-box {
+  position: relative;
+  display: grid;
+}
+
+.map-search {
   display: grid;
   gap: 4px;
+}
+
+.map-search label {
   font-size: 14px;
   color: var(--muted);
 }
 
-.coordinate input {
-  min-width: 0;
+.map-search input {
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid #b9c2bb;
+  border-radius: 12px;
+  background: white;
+}
+
+.map-search-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 280px;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.map-search-list li {
+  display: grid;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.map-search-list li:hover,
+.map-search-list li[aria-selected='true'] {
+  background: #eef2ee;
+}
+
+.map-search-name {
   color: var(--ink);
+}
+
+.map-search-detail {
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .form-hint {
