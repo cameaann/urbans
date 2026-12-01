@@ -544,3 +544,14 @@ body {
 .place-kind p {
   margin: 0;
 }
+
+.panel-button {
+  font: inherit;
+  margin-top: 10px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: white;
+  cursor: pointer;
+}

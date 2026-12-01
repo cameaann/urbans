@@ -27,6 +27,9 @@ revoke insert, update, delete on public.places from anon, authenticated;
 -- Who added a Place says who the Organizers are, which is not public (see the organizers
 -- migration). A column cannot be taken out of a table-wide grant, so reading is granted
 -- column by column, without created_by.
+-- FROM HERE ON, A NEW COLUMN ON places IS NOT READABLE UNTIL A MIGRATION GRANTS IT:
+--   grant select (the_column) on public.places to anon, authenticated;
+-- and, if people write it, grant insert/update (the_column) to authenticated. README says so too.
 revoke select on public.places from anon, authenticated;
 grant select (id, name, latitude, longitude, status, description, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop, created_at, updated_at)
   on public.places to anon, authenticated;

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { addPlace, getPlace, listPlacesForMap, updatePlace, WriteRefused } from '@/lib/place-library';
+import { addPlace, changesFrom, getPlace, listPlacesForMap, updatePlace, WriteRefused } from '@/lib/place-library';
 import { anonymousClient, deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
 
 const created: string[] = [];
@@ -149,6 +149,27 @@ describe('an Organizer edits a Place', () => {
       latitude: 60.1738,
       longitude: 24.9381,
     });
+  });
+
+  it('from a form, changes only what the form changed, so a newer edit by someone else stays', async () => {
+    const id = await arrangeKnownPlace();
+    const openedWith = { name: 'Test: Kallio library', description: 'Big windows.', latitude: 60.184, longitude: 24.95 };
+    // Another Organizer saves a new description while the first one still has the form open.
+    await updatePlace(await organizerClient(), id, { description: 'Quiet on weekday mornings.' });
+
+    await updatePlace(await organizerClient(), id, changesFrom(openedWith, { ...openedWith, name: 'Test: Kallio main library' }));
+
+    expect(await getPlace(anonymousClient(), id)).toMatchObject({
+      name: 'Test: Kallio main library',
+      description: 'Quiet on weekday mornings.',
+    });
+  });
+
+  it('from a form, counts only real changes: spaces around a name or an emptied-out description are not one', () => {
+    const openedWith = { name: 'Test: Kallio library', description: null, latitude: 60.184, longitude: 24.95 };
+
+    expect(changesFrom(openedWith, { ...openedWith, name: '  Test:  Kallio library ', description: '  ' })).toEqual({});
+    expect(changesFrom(openedWith, { ...openedWith, latitude: 60.185 })).toEqual({ latitude: 60.185 });
   });
 
   it('clears the description when it is left empty', async () => {

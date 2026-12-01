@@ -6,12 +6,15 @@ import { redirect } from 'next/navigation';
 import { loginPath } from '@/lib/login';
 import { signedInPerson } from '@/lib/people';
 import { attributeChangeFromForm } from '@/components/place-card';
-import { addPlace, InvalidPlace, updatePlace, WriteRefused } from '@/lib/place-library';
+import { addPlace, changesFrom, InvalidPlace, updatePlace, WriteRefused, type PlaceFormValues } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
-import { NOT_ALLOWED_TO_WRITE } from '../current-person';
+import { NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../current-person';
 
-/** What a Place form shows after a failed save; on success the action goes to the Place instead. */
-export type PlaceFormResult = { error: string | null };
+/**
+ * What a Place form shows after a failed save: the error, and what was typed, so the form
+ * can show it again. On success the action goes to the Place instead.
+ */
+export type PlaceFormResult = { error: string | null; typed?: { name: string; description: string | null } };
 
 /**
  * A client acting as the signed-in person. Someone who is not signed in (for example
@@ -25,9 +28,10 @@ async function signedInClient(from: string): Promise<SupabaseClient> {
 }
 
 /** Turns what the library refuses into words for the form; anything else is a real failure. */
-function formError(error: unknown): PlaceFormResult {
-  if (error instanceof InvalidPlace) return { error: error.message };
-  if (error instanceof WriteRefused) return { error: NOT_ALLOWED_TO_WRITE };
+function formError(error: unknown, formData: FormData): PlaceFormResult {
+  const typed = { name: text(formData, 'name'), description: formData.has('description') ? text(formData, 'description') : null };
+  if (error instanceof InvalidPlace) return { error: error.message, typed };
+  if (error instanceof WriteRefused) return { error: NOT_ALLOWED_TO_WRITE, typed };
   throw error;
 }
 
@@ -51,24 +55,34 @@ export async function addPlaceAction(_previous: PlaceFormResult, formData: FormD
       longitude: coordinate(formData, 'longitude'),
     }));
   } catch (error) {
-    return formError(error);
+    return formError(error, formData);
   }
   // The layout lists Places for the map; it is kept across navigations unless told it changed.
   revalidatePath('/', 'layout');
   redirect(`/places/${placeId}`);
 }
 
-export async function editPlaceAction(placeId: string, _previous: PlaceFormResult, formData: FormData): Promise<PlaceFormResult> {
+/**
+ * Saves the edit form. `openedWith` is what the form showed when it was opened, bound in
+ * by the page, so only the fields this person changed are written.
+ */
+export async function editPlaceAction(
+  placeId: string,
+  openedWith: PlaceFormValues,
+  _previous: PlaceFormResult,
+  formData: FormData,
+): Promise<PlaceFormResult> {
   const client = await signedInClient(`/places/${placeId}/edit`);
+  const submitted = {
+    name: text(formData, 'name'),
+    description: text(formData, 'description'),
+    latitude: coordinate(formData, 'latitude'),
+    longitude: coordinate(formData, 'longitude'),
+  };
   try {
-    await updatePlace(client, placeId, {
-      name: text(formData, 'name'),
-      description: text(formData, 'description'),
-      latitude: coordinate(formData, 'latitude'),
-      longitude: coordinate(formData, 'longitude'),
-    });
+    await updatePlace(client, placeId, changesFrom(openedWith, submitted));
   } catch (error) {
-    return formError(error);
+    return formError(error, formData);
   }
   // A new name or point changes the map in the layout too.
   revalidatePath('/', 'layout');
@@ -84,9 +98,11 @@ export async function setPlaceAttributeAction(placeId: string, formData: FormDat
   try {
     await updatePlace(client, placeId, change);
   } catch (error) {
-    // No longer allowed (for example no longer an Organizer): show the Place as it is
-    // now, without the controls, rather than an error page.
     if (!(error instanceof WriteRefused)) throw error;
+    // No longer allowed (for example no longer an Organizer): show the Place as it is now,
+    // without the controls, with a line saying the change was not saved.
+    revalidatePath(from);
+    redirect(`${from}?notice=${NOT_SAVED_NOTICE}`);
   }
   revalidatePath(from);
 }

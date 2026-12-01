@@ -20,7 +20,12 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
       <h1 className="panel-heading">Edit {place.name}</h1>
       {canWritePlaces(person) ? (
         <PlaceForm
-          action={editPlaceAction.bind(null, place.id)}
+          action={editPlaceAction.bind(null, place.id, {
+            name: place.name,
+            description: place.description,
+            latitude: place.point.latitude,
+            longitude: place.point.longitude,
+          })}
           submitText="Save"
           initial={{ name: place.name, point: place.point, description: place.description }}
           withDescription

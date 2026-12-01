@@ -68,6 +68,18 @@ select id from auth.users where email = 'their@email.address';
 
 To take the role away, delete that row. The change shows on the next page load.
 
+### Adding a column to `places`
+
+Readers may read `places` only column by column, so that `created_by` (which would
+say who the Organizers are) stays hidden. A new column is therefore unreadable,
+and every Place page fails, until its migration grants it:
+
+```sql
+grant select (the_column) on public.places to anon, authenticated;
+-- and, if people edit it:
+grant insert (the_column), update (the_column) on public.places to authenticated;
+```
+
 ## First version
 
 In scope: the map, the Place library (add, edit, view), and a Past meetup record of

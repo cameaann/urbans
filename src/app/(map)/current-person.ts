@@ -25,3 +25,9 @@ export function canWritePlaces(person: SignedInPerson | null): boolean {
 
 /** What a signed-in person who may not write Places is told. */
 export const NOT_ALLOWED_TO_WRITE = 'Only Organizers can add and edit Places for now.';
+
+/**
+ * The `notice` a Place page is opened with when a change from its card was refused.
+ * A fixed word in the URL, never the text itself, so a link cannot put words on the page.
+ */
+export const NOT_SAVED_NOTICE = 'not-saved';

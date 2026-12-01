@@ -215,15 +215,43 @@ export type PlaceChange = Partial<PlaceAttributes> & {
   description?: string | null;
 };
 
-/** Changes a Place, field by field. */
+/** The fields of a Place that its edit form shows. */
+export type PlaceFormValues = {
+  name: string;
+  description: string | null;
+  latitude: number;
+  longitude: number;
+};
+
+/**
+ * What an edit form changed: only the fields that differ, once tidied, from the values the
+ * form was opened with. Sending only these keeps a newer edit by someone else to the other
+ * fields, rather than writing the old values back over it.
+ */
+export function changesFrom(openedWith: PlaceFormValues, submitted: PlaceFormValues): PlaceChange {
+  const change: PlaceChange = {};
+  if (tidyName(submitted.name) !== tidyName(openedWith.name)) change.name = submitted.name;
+  if (tidyDescription(submitted.description) !== tidyDescription(openedWith.description)) {
+    change.description = submitted.description;
+  }
+  // A broken coordinate (NaN) never equals the old one, so it is sent and refused.
+  if (submitted.latitude !== openedWith.latitude) change.latitude = submitted.latitude;
+  if (submitted.longitude !== openedWith.longitude) change.longitude = submitted.longitude;
+  return change;
+}
+
+/** Changes a Place, field by field. A change with no fields changes nothing. */
 export async function updatePlace(
   client: SupabaseClient,
   placeId: string,
   change: PlaceChange,
 ): Promise<{ outcome: WriteOutcome }> {
+  const columns = placeColumns(change);
+  // An edit form saved with nothing changed: there is nothing to write.
+  if (Object.keys(columns).length === 0) return { outcome: 'applied' };
   const { data, error } = await client
     .from('places')
-    .update(placeColumns(change))
+    .update(columns)
     .eq('id', placeId)
     .select('id');
   if (error) throw refusedOr(error, 'change this Place');

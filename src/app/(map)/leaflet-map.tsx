@@ -64,8 +64,9 @@ export default function LeafletMap({ places }: { places: MapPlace[] }) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const router = useRouter();
-  // A Place page, or its edit page: either way that Place is the open one.
-  const openId = usePathname().match(/^\/places\/([^/]+)/)?.[1] ?? null;
+  // A Place page, or its edit page: either way that Place is the open one. Only an id
+  // counts, so /places/new and /places/not-visited open none.
+  const openId = usePathname().match(/^\/places\/([0-9a-f-]{36})(?:\/edit)?$/i)?.[1] ?? null;
   const { picking, point, setPoint } = usePointPicking();
 
   // The map itself is created once; markers below follow `places`.

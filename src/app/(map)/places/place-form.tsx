@@ -16,6 +16,9 @@ type Props = {
 /** The form to add a Place or edit its name, point and description. The point is picked on the map. */
 export function PlaceForm({ action, submitText, initial, withDescription }: Props) {
   const [result, formAction, pending] = useActionState(action, { error: null });
+  // React empties a form's uncontrolled fields after each action, a failed one too; what
+  // was typed comes back with the error and becomes the default again, so nothing is lost.
+  const shown = result.typed ?? initial;
   return (
     <form action={formAction} className="card-block place-form">
       {result.error && (
@@ -24,7 +27,7 @@ export function PlaceForm({ action, submitText, initial, withDescription }: Prop
         </p>
       )}
       <label htmlFor="place-name">Name</label>
-      <input id="place-name" name="name" required autoComplete="off" defaultValue={initial.name} />
+      <input id="place-name" name="name" required autoComplete="off" defaultValue={shown.name} />
       <PointFields initial={initial.point} />
       {withDescription && (
         <>
@@ -33,7 +36,7 @@ export function PlaceForm({ action, submitText, initial, withDescription }: Prop
             id="place-description"
             name="description"
             rows={4}
-            defaultValue={initial.description ?? ''}
+            defaultValue={shown.description ?? ''}
             aria-describedby="place-description-hint"
           />
           <p id="place-description-hint" className="form-hint">
