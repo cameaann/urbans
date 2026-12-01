@@ -28,7 +28,7 @@ export default async function MapLayout({ children }: { children: ReactNode }) {
             ))}
           </ul>
         </nav>
-        <PlacesMap places={places} />
+        <PlacesMap places={places} canAddPlaces={canWritePlaces(person)} />
         <div className="map-controls">
           <Account person={person} />
           {canWritePlaces(person) && (

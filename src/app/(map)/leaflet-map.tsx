@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { MapPlace } from '@/lib/place-library';
+import { newPlacePath } from '@/lib/point-link';
 import { usePointPicking } from './point-picker';
 
 const DEFAULT_VIEW = { center: [60.1699, 24.9384] as L.LatLngTuple, zoom: 12 };
@@ -62,7 +63,7 @@ function uncoveredPadding(): L.PointTuple {
   return [MARGIN, window.innerHeight - panel.top + MARGIN];
 }
 
-export default function LeafletMap({ places }: { places: MapPlace[] }) {
+export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[]; canAddPlaces: boolean }) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   const router = useRouter();
@@ -97,12 +98,13 @@ export default function LeafletMap({ places }: { places: MapPlace[] }) {
       // a Place name from ever being read as markup.
       const label = document.createElement('span');
       label.textContent = place.name;
-      const style = place.id === openId ? OPEN_MARKER : MARKER;
+      // While a point is being picked, the map hears a click on a marker too, so the point
+      // goes there. Otherwise the click only opens the Place: it must not also drop a pin.
+      const style = { ...(place.id === openId ? OPEN_MARKER : MARKER), bubblingMouseEvents: picking };
       // Circle markers need no image files, which bundlers tend to break.
       L.circleMarker([place.latitude, place.longitude], style)
         .bindTooltip(label)
-        // While a point is being picked, a click on a marker picks the point there (the map
-        // hears the click too) instead of leaving the form.
+        // While a point is being picked, a click on a marker picks the point instead of leaving the form.
         .on('click', () => {
           if (!picking) router.push(`/places/${place.id}`);
         })
@@ -112,6 +114,37 @@ export default function LeafletMap({ places }: { places: MapPlace[] }) {
       markers.remove();
     };
   }, [map, places, router, openId, picking]);
+
+  // When no form is open, a click on the map drops a pin there for someone who may add
+  // Places, with a button to add one at that spot. Another click moves the pin; closing
+  // its bubble takes it away. Opening a form (picking) takes it away too.
+  useEffect(() => {
+    if (!map || picking || !canAddPlaces) return;
+    let pin: L.Marker | null = null;
+    const drop = (event: L.LeafletMouseEvent) => {
+      pin?.remove();
+      const { lat, lng } = event.latlng;
+      // Built as elements, not an HTML string: nothing here is ever read as markup.
+      const bubble = document.createElement('div');
+      bubble.className = 'pin-bubble';
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.textContent = 'Add a Place here';
+      add.addEventListener('click', () => router.push(newPlacePath({ latitude: lat, longitude: lng })));
+      bubble.append(add);
+      const dropped = L.marker(event.latlng, { icon: PICKED_ICON, keyboard: false, title: 'A spot on the map' })
+        .addTo(map)
+        .bindPopup(bubble, { offset: [0, -30], closeButton: true })
+        .openPopup();
+      dropped.on('popupclose', () => dropped.remove());
+      pin = dropped;
+    };
+    map.on('click', drop);
+    return () => {
+      map.off('click', drop);
+      pin?.remove();
+    };
+  }, [map, picking, canAddPlaces, router]);
 
   // While a form is picking a point, a click on the map puts it there.
   useEffect(() => {

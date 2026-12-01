@@ -9,6 +9,7 @@ const LeafletMap = dynamic(() => import('./leaflet-map'), {
   loading: () => <div className="map" aria-busy="true" />,
 });
 
-export function PlacesMap({ places }: { places: MapPlace[] }) {
-  return <LeafletMap places={places} />;
+/** `canAddPlaces`: a click on the map offers to add a Place at that spot. */
+export function PlacesMap({ places, canAddPlaces }: { places: MapPlace[]; canAddPlaces: boolean }) {
+  return <LeafletMap places={places} canAddPlaces={canAddPlaces} />;
 }
