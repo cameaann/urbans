@@ -455,14 +455,34 @@ body {
   background: white;
 }
 
-.place-form > button {
+/* Save (or Add) and Cancel, side by side under a form. */
+.form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.form-actions button,
+.secondary-button {
+  flex: 1;
   font: inherit;
   padding: 10px 16px;
-  border: 0;
   border-radius: 999px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.form-actions button {
+  border: 0;
   background: var(--ink);
   color: white;
-  cursor: pointer;
+}
+
+/* Leaves without doing anything: drawn plainer than the button that saves. */
+.secondary-button {
+  border: 1px solid #b9c2bb;
+  background: white;
+  color: var(--ink);
+  text-decoration: none;
 }
 
 .point-fields {

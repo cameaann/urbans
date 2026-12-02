@@ -29,13 +29,16 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
           submitText="Save"
           initial={{ name: place.name, point: place.point, description: place.description }}
           withDescription
+          cancelHref={`/places/${place.id}`}
         />
       ) : (
-        <p className="card-block panel-note">{NOT_ALLOWED_TO_WRITE}</p>
+        <>
+          <p className="card-block panel-note">{NOT_ALLOWED_TO_WRITE}</p>
+          <p className="panel-note">
+            <Link href={`/places/${place.id}`}>Back to the Place</Link>
+          </p>
+        </>
       )}
-      <p className="panel-note">
-        <Link href={`/places/${place.id}`}>Back to the Place</Link>
-      </p>
     </main>
   );
 }

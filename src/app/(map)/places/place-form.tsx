@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useRef } from 'react';
 import type { Point } from '@/lib/place-library';
 import type { MapSuggestion } from '@/lib/place-search';
@@ -13,13 +14,15 @@ type Props = {
   initial: { name: string; point: Point | null; description?: string | null };
   /** A new Place starts with only a name and a point; the description is added by editing. */
   withDescription: boolean;
+  /** Where "Cancel" goes, leaving without saving; no "Cancel" without it. */
+  cancelHref?: string;
 };
 
 /**
  * The form to add a Place or edit its name, point and description. The point is found by
  * searching or by clicking the map; people never type coordinates.
  */
-export function PlaceForm({ action, submitText, initial, withDescription }: Props) {
+export function PlaceForm({ action, submitText, initial, withDescription, cancelHref }: Props) {
   const [result, formAction, pending] = useActionState(action, { error: null });
   // React empties a form's uncontrolled fields after each action, a failed one too; what
   // was typed comes back with the error and becomes the default again, so nothing is lost.
@@ -62,9 +65,17 @@ export function PlaceForm({ action, submitText, initial, withDescription }: Prop
           </p>
         </>
       )}
-      <button type="submit" disabled={pending}>
-        {pending ? 'Saving…' : submitText}
-      </button>
+      <div className="form-actions">
+        <button type="submit" disabled={pending}>
+          {pending ? 'Saving…' : submitText}
+        </button>
+        {cancelHref && (
+          // Leaves without saving: it only opens another page, so it is a link drawn as a button.
+          <Link href={cancelHref} className="secondary-button">
+            Cancel
+          </Link>
+        )}
+      </div>
     </form>
   );
 }
