@@ -45,6 +45,12 @@ export function PlaceForm({ action, submitText, initial, withDescription, cancel
       {result.error && (
         <p className="form-error" role="alert">
           {result.error}
+          {result.existing && (
+            <>
+              {' '}
+              <Link href={`/places/${result.existing.id}`}>Open it</Link>
+            </>
+          )}
         </p>
       )}
       <PointFields initial={initial.point} onFound={takeFoundName} />

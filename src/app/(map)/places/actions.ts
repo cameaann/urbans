@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation';
 import { loginPath } from '@/lib/login';
 import { signedInPerson } from '@/lib/people';
 import { attributeChangeFromForm } from '@/components/place-card';
-import { addPlace, changesFrom, InvalidPlace, updatePlace, WriteRefused, type PlaceFormValues } from '@/lib/place-library';
+import { addPlace, changesFrom, DuplicatePlace, InvalidPlace, updatePlace, WriteRefused, type PlaceFormValues } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../current-person';
 
@@ -14,7 +14,12 @@ import { NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../current-person';
  * What a Place form shows after a failed save: the error, and what was typed, so the form
  * can show it again. On success the action goes to the Place instead.
  */
-export type PlaceFormResult = { error: string | null; typed?: { name: string; description: string | null } };
+export type PlaceFormResult = {
+  error: string | null;
+  typed?: { name: string; description: string | null };
+  /** When the Place is already on the map: that Place, for a link to open it. */
+  existing?: { id: string; name: string };
+};
 
 /**
  * A client acting as the signed-in person. Someone who is not signed in (for example
@@ -31,6 +36,7 @@ async function signedInClient(from: string): Promise<SupabaseClient> {
 function formError(error: unknown, formData: FormData): PlaceFormResult {
   const typed = { name: text(formData, 'name'), description: formData.has('description') ? text(formData, 'description') : null };
   if (error instanceof InvalidPlace) return { error: error.message, typed };
+  if (error instanceof DuplicatePlace) return { error: error.message, typed, existing: error.existing };
   if (error instanceof WriteRefused) return { error: NOT_ALLOWED_TO_WRITE, typed };
   throw error;
 }

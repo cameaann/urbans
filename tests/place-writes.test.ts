@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { addPlace, changesFrom, getPlace, listPlacesForMap, updatePlace, WriteRefused } from '@/lib/place-library';
+import { addPlace, changesFrom, DuplicatePlace, getPlace, listPlacesForMap, updatePlace, WriteRefused } from '@/lib/place-library';
 import { anonymousClient, deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
 
 const created: string[] = [];
@@ -46,15 +46,30 @@ describe('an Organizer adds a Place', () => {
     }
   });
 
-  it('even when an approved Place already has that name', async () => {
+  it('is refused when that Place is already on the map: same name, ignoring capitals and spaces, close by', async () => {
     const organizer = await organizerClient();
-    const twin = { name: 'Test: twin', latitude: 60.17, longitude: 24.94 };
+    const first = await addPlace(organizer, { name: 'Test: Didrichsen museum', latitude: 60.18527, longitude: 24.85623 });
+    created.push(first.placeId);
 
-    const first = await addPlace(organizer, twin);
-    const second = await addPlace(organizer, twin);
-    created.push(first.placeId, second.placeId);
+    // About 50 m away: the same museum, picked a little differently on the map.
+    const again = addPlace(organizer, { name: ' test:  DIDRICHSEN museum', latitude: 60.1857, longitude: 24.8562 });
 
-    expect(second.placeId).not.toBe(first.placeId);
+    await expect(again).rejects.toThrow(DuplicatePlace);
+    await expect(again).rejects.toMatchObject({ existing: { id: first.placeId, name: 'Test: Didrichsen museum' } });
+    const { data } = await serviceRoleClient().from('places').select('id').ilike('name', 'test: didrichsen museum');
+    expect(data).toHaveLength(1);
+  });
+
+  it('is not refused for the same name far away, or another name at the same spot', async () => {
+    const organizer = await organizerClient();
+    const kiosk = await addPlace(organizer, { name: 'Test: harbour kiosk', latitude: 60.1675, longitude: 24.9525 });
+    // About 2 km away: another kiosk with the same sign.
+    const otherKiosk = await addPlace(organizer, { name: 'Test: harbour kiosk', latitude: 60.1595, longitude: 24.9200 });
+    // A café at the kiosk: the same spot, but a different Place.
+    const cafe = await addPlace(organizer, { name: 'Test: harbour kiosk café', latitude: 60.1675, longitude: 24.9525 });
+    created.push(kiosk.placeId, otherKiosk.placeId, cafe.placeId);
+
+    expect(new Set([kiosk.placeId, otherKiosk.placeId, cafe.placeId]).size).toBe(3);
   });
 
   it('with its name tidied: no spaces around it, single spaces inside', async () => {
@@ -171,6 +186,19 @@ describe('an Organizer edits a Place', () => {
     expect(changesFrom(openedWith, { ...openedWith, name: '  Test:  Kallio library ', description: '  ' })).toEqual({});
     // A point is one thing: if it moved at all, both coordinates go, so they stay a pair.
     expect(changesFrom(openedWith, { ...openedWith, latitude: 60.185 })).toEqual({ latitude: 60.185, longitude: 24.95 });
+  });
+
+  it('is refused when a new name or point makes it a second copy of a Place on the map', async () => {
+    const organizer = await organizerClient();
+    await arrangeKnownPlace(); // "Test: Kallio library" at 60.184, 24.95
+    const nearby = await addPlace(organizer, { name: 'Test: Kallio church', latitude: 60.1843, longitude: 24.9497 });
+    const farAway = await addPlace(organizer, { name: 'Test: Kallio library', latitude: 60.2, longitude: 25.03 });
+    created.push(nearby.placeId, farAway.placeId);
+
+    await expect(updatePlace(organizer, nearby.placeId, { name: 'Test: Kallio Library' })).rejects.toThrow(DuplicatePlace);
+    await expect(updatePlace(organizer, farAway.placeId, { latitude: 60.1841, longitude: 24.9501 })).rejects.toMatchObject({
+      existing: { name: 'Test: Kallio library' },
+    });
   });
 
   it('clears the description when it is left empty', async () => {

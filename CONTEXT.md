@@ -79,7 +79,9 @@ schema and UI copy; don't drift to the synonyms listed as avoided.
 - **Organizer** — a Participant who also runs meetups and approves or rejects
   submissions. Acts without approval. Only Organizers set Meetups and add or
   delete Past meetups. There can be several. Will later get
-  tools of their own and the ability to merge duplicate Places.
+  tools of their own, and a way to merge Places that turn out to be one
+  (a pending Place and an approved one, or two copies from before
+  [ADR-0013](docs/adr/0013-refuse-duplicate-places.md)).
   _Avoid: Admin, Moderator._
 - **Submission** — something a Participant added or changed that no Organizer
   has approved yet: a pending Place, a pending edit to an approved Place,
@@ -104,8 +106,11 @@ drawing, by an author, tied to a Place and optionally to a Meetup).
   changes is a submission that becomes public only when an Organizer approves
   it; what Organizers do applies at once — see
   [ADR-0009](docs/adr/0009-organizers-approve-participant-changes.md).
-- Duplicate Places are expected and get merged later by an Organizer rather than
-  prevented up front.
+- **No second copy of a Place on the map.** Adding or editing a Place so that an
+  approved Place with the same name (capital letters and extra spaces don't
+  count) stands within 200 m is refused, with a link to the Place already there
+  — see [ADR-0013](docs/adr/0013-refuse-duplicate-places.md). The same name far
+  away, or another name at the same spot, is a different Place.
 
 ## Scope of the first version
 

@@ -157,11 +157,32 @@ export class WriteRefused extends Error {
   }
 }
 
+/**
+ * The Place is already on the map: an approved Place with the same name, ignoring capitals
+ * and spaces, stands close by (ADR-0013). `existing` is that Place, to open instead.
+ */
+export class DuplicatePlace extends Error {
+  constructor(
+    readonly existing: { id: string; name: string },
+    options?: ErrorOptions,
+  ) {
+    super(`${existing.name} is already on the map here.`, options);
+    this.name = 'DuplicatePlace';
+  }
+}
+
 // Postgres "insufficient_privilege": a missing grant, or a row-level security policy saying no.
 const INSUFFICIENT_PRIVILEGE = '42501';
+// Postgres "unique_violation": here, the database's check against a second copy of a Place.
+const UNIQUE_VIOLATION = '23505';
 
 function refusedOr(error: PostgrestError, what: string): Error {
-  return error.code === INSUFFICIENT_PRIVILEGE ? new WriteRefused(what, { cause: error }) : error;
+  if (error.code === INSUFFICIENT_PRIVILEGE) return new WriteRefused(what, { cause: error });
+  // The check names the Place already there: its id in details, its name in hint.
+  if (error.code === UNIQUE_VIOLATION && error.details && error.hint) {
+    return new DuplicatePlace({ id: error.details, name: error.hint }, { cause: error });
+  }
+  return error;
 }
 
 /** What a person typed cannot be a Place; the message says why, in words to show them. */
@@ -191,7 +212,7 @@ export type NewPlace = {
   longitude: number;
 };
 
-/** Adds a Place. Duplicates are allowed: an Organizer merges them later. */
+/** Adds a Place. A second copy of a Place on the map is refused with DuplicatePlace (ADR-0013). */
 export async function addPlace(
   client: SupabaseClient,
   place: NewPlace,
