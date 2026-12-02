@@ -22,8 +22,12 @@ export function MapSearch({ onPick }: { onPick: (suggestion: MapSuggestion) => v
   const [answer, setAnswer] = useState<Answer>({ status: 'idle' });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  // The query of the last pick: its name is in the field, but it should not search again.
+  // The name a pick just put in the field, which should not search again. Typing forgets
+  // it, so typing the same name later does search.
   const picked = useRef<string | null>(null);
+  // Answers arrive after a pause; by then the person may have moved on to another field,
+  // and the list must not open over it.
+  const focused = useRef(false);
   const listId = useId();
   const optionId = (index: number) => `${listId}-option-${index}`;
 
@@ -40,7 +44,7 @@ export function MapSearch({ onPick }: { onPick: (suggestion: MapSuggestion) => v
         const suggestions = await searchTheMap(text, { signal: stop.signal });
         setAnswer({ status: 'found', suggestions });
         setActive(-1);
-        setOpen(true);
+        setOpen(focused.current);
       } catch {
         // A newer search took over: say nothing. Otherwise the service failed.
         if (!stop.signal.aborted) setAnswer({ status: 'failed' });
@@ -92,18 +96,25 @@ export function MapSearch({ onPick }: { onPick: (suggestion: MapSuggestion) => v
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={listShown}
-          aria-controls={listId}
+          aria-controls={listShown ? listId : undefined}
           aria-activedescendant={listShown && active >= 0 ? optionId(active) : undefined}
           autoComplete="off"
           placeholder="A park, a street, a building…"
           value={query}
           onChange={(event) => {
+            picked.current = null;
             setQuery(event.target.value);
             setOpen(true);
           }}
           onKeyDown={onKeyDown}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setOpen(false)}
+          onFocus={() => {
+            focused.current = true;
+            setOpen(true);
+          }}
+          onBlur={() => {
+            focused.current = false;
+            setOpen(false);
+          }}
         />
         {listShown && (
           <ul id={listId} role="listbox" className="map-search-list" aria-label="Places found">

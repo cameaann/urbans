@@ -49,6 +49,8 @@ const OPEN_MARKER: L.CircleMarkerOptions = { radius: 13, weight: 4, fillOpacity:
 const MARGIN = 24;
 /** How close the map comes to a place found by search: street level, so the spot is clear. */
 const FOUND_ZOOM = 17;
+/** Longer than the gap between the two clicks of a double-click, which zooms instead. */
+const DOUBLE_CLICK_MS = 300;
 
 // The point being picked: a pin drawn in CSS (globals.css), since Leaflet's own marker
 // images break in bundlers. Its tip, at the bottom centre, is the point.
@@ -70,7 +72,7 @@ export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[
   // A Place page, or its edit page: either way that Place is the open one. Only an id
   // counts, so /places/new and /places/not-visited open none.
   const openId = usePathname().match(/^\/places\/([0-9a-f-]{36})(?:\/edit)?$/i)?.[1] ?? null;
-  const { picking, point, jump, setPoint } = usePointPicking();
+  const { picking, point, jump, centre, setPoint } = usePointPicking();
 
   // The map itself is created once; markers below follow `places`.
   useEffect(() => {
@@ -121,6 +123,14 @@ export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[
   useEffect(() => {
     if (!map || picking || !canAddPlaces) return;
     let pin: L.Marker | null = null;
+    // A double-click zooms in, and Leaflet reports each of its two clicks as a click too.
+    // So a click drops the pin only after a pause that no second click interrupted.
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    const later = (event: L.LeafletMouseEvent) => {
+      clearTimeout(waiting);
+      waiting = setTimeout(() => drop(event), DOUBLE_CLICK_MS);
+    };
+    const notThisTime = () => clearTimeout(waiting);
     const drop = (event: L.LeafletMouseEvent) => {
       pin?.remove();
       const { lat, lng } = event.latlng;
@@ -139,9 +149,12 @@ export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[
       dropped.on('popupclose', () => dropped.remove());
       pin = dropped;
     };
-    map.on('click', drop);
+    map.on('click', later);
+    map.on('dblclick', notThisTime);
     return () => {
-      map.off('click', drop);
+      clearTimeout(waiting);
+      map.off('click', later);
+      map.off('dblclick', notThisTime);
       pin?.remove();
     };
   }, [map, picking, canAddPlaces, router]);
@@ -158,6 +171,18 @@ export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[
       container.classList.remove('map-picking');
     };
   }, [map, picking, setPoint]);
+
+  // The form asked for the point in the middle of what the map shows, which is the
+  // keyboard's way to place it: the part not covered by the panel, not the map's own centre.
+  useEffect(() => {
+    if (!map || centre === 0) return;
+    const size = map.getSize();
+    const [right, bottom] = uncoveredPadding();
+    const middle = L.point((MARGIN + size.x - right) / 2, (MARGIN + size.y - bottom) / 2);
+    const { lat, lng } = map.containerPointToLatLng(middle);
+    setPoint({ latitude: lat, longitude: lng });
+    // Only when asked again: moving the map must not move the point.
+  }, [map, centre]);
 
   const latitude = point?.latitude ?? NaN;
   const longitude = point?.longitude ?? NaN;
