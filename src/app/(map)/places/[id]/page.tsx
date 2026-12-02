@@ -28,7 +28,10 @@ export default async function PlacePage({ params, searchParams }: Props) {
       <PlaceCard place={place} today={new Date()} setAttribute={canEdit ? setPlaceAttributeAction.bind(null, place.id) : undefined} />
       {canEdit && (
         <p className="panel-note">
-          <Link href={`/places/${place.id}/edit`}>Edit name, point or description</Link>
+          {/* It opens another page, so it is a link, drawn as a button. */}
+          <Link href={`/places/${place.id}/edit`} className="panel-button">
+            Edit Place
+          </Link>
         </p>
       )}
     </main>
