@@ -47,13 +47,14 @@ describe('the form that edits a Place', () => {
     expect(checkedIn(screen.getByRole('group', { name: 'Indoor or outdoor' }))).toBe('outdoor');
   });
 
-  it('has no map search and no middle-of-the-map button: the address moves the marker', () => {
+  it('has no map search, no middle-of-the-map button, and no words about the marker', () => {
     renderForm();
 
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('button', { name: /middle of the map/ })).toBeNull();
-    expect(screen.getByText('Change the address to move the marker.')).toBeTruthy();
-    // The marker can't be dragged while a Place is edited, so nothing suggests it.
+    // Editing is about the address itself, so no line under it talks about the marker,
+    // and the marker can't be dragged here, so nothing suggests it either.
+    expect(screen.queryByText(/marker/i)).toBeNull();
     expect(screen.queryByText(/drag/i)).toBeNull();
   });
 
