@@ -47,6 +47,13 @@ function saveView(map: L.Map) {
 const MARKER: L.CircleMarkerOptions = { radius: 9, weight: 2, fillOpacity: 0.8 };
 const OPEN_MARKER: L.CircleMarkerOptions = { radius: 13, weight: 4, fillOpacity: 1, color: '#b4383a' };
 const MARGIN = 24;
+// Space kept clear at the top of the map when bringing a point into view: below the account
+// and "Add a Place" controls over the map.
+const TOP_CLEAR = 64;
+// The pin stands above its point (PICKED_ICON's iconAnchor), so its point needs this much more room above.
+const PIN_HEIGHT = 36;
+const OPEN_PADDING: L.PointTuple = [MARGIN, TOP_CLEAR];
+const PIN_PADDING: L.PointTuple = [MARGIN, TOP_CLEAR + PIN_HEIGHT];
 /** How close the map comes to a place found by search: street level, so the spot is clear. */
 const FOUND_ZOOM = 17;
 /** Longer than the gap between the two clicks of a double-click, which zooms instead. */
@@ -54,7 +61,7 @@ const DOUBLE_CLICK_MS = 300;
 
 // The point being picked: a pin drawn in CSS (globals.css), since Leaflet's own marker
 // images break in bundlers. Its tip, at the bottom centre, is the point.
-const PICKED_ICON = L.divIcon({ className: 'picked-point', html: '<span></span>', iconSize: [28, 36], iconAnchor: [14, 36] });
+const PICKED_ICON = L.divIcon({ className: 'picked-point', html: '<span></span>', iconSize: [28, PIN_HEIGHT], iconAnchor: [14, PIN_HEIGHT] });
 
 /** How much of the map's bottom and right edges the open panel covers, in pixels. */
 function uncoveredPadding(): L.PointTuple {
@@ -72,7 +79,7 @@ export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[
   // A Place page, or its edit page: either way that Place is the open one. Only an id
   // counts, so /places/new and /places/not-visited open none.
   const openId = usePathname().match(/^\/places\/([0-9a-f-]{36})(?:\/edit)?$/i)?.[1] ?? null;
-  const { picking, point, jump, centre, setPoint } = usePointPicking();
+  const { picking, point, movable, jump, centre, setPoint } = usePointPicking();
 
   // The map itself is created once; markers below follow `places`.
   useEffect(() => {
@@ -159,9 +166,10 @@ export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[
     };
   }, [map, picking, canAddPlaces, router]);
 
-  // While a form is picking a point, a click on the map puts it there.
+  // While a form is picking a point, a click on the map puts it there. Not while a Place is
+  // edited: a stray click must not move it; its point follows only the address typed.
   useEffect(() => {
-    if (!map || !picking) return;
+    if (!map || !picking || !movable) return;
     const container = map.getContainer();
     container.classList.add('map-picking');
     const pick = (event: L.LeafletMouseEvent) => setPoint({ latitude: event.latlng.lat, longitude: event.latlng.lng });
@@ -170,7 +178,7 @@ export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[
       map.off('click', pick);
       container.classList.remove('map-picking');
     };
-  }, [map, picking, setPoint]);
+  }, [map, picking, movable, setPoint]);
 
   // The form asked for the point in the middle of what the map shows, which is the
   // keyboard's way to place it: the part not covered by the panel, not the map's own centre.
@@ -193,39 +201,41 @@ export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[
   useEffect(() => {
     if (!map || jump === 0 || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
     map.setView([latitude, longitude], Math.max(map.getZoom(), FOUND_ZOOM), { animate: false });
-    map.panInside([latitude, longitude], { paddingTopLeft: [MARGIN, MARGIN], paddingBottomRight: uncoveredPadding() });
+    map.panInside([latitude, longitude], { paddingTopLeft: PIN_PADDING, paddingBottomRight: uncoveredPadding() });
     // Only on a new search result: a click or a drag must not move the map.
   }, [map, jump]);
 
-  // The picked point, as a marker that can be dragged to move it.
+  // The picked point, as a marker; it can be dragged only while the map may move the point.
   useEffect(() => {
     // Before the first click or search there is no point; Leaflet throws on NaN.
     if (!map || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
     const marker = L.marker([latitude, longitude], {
       icon: PICKED_ICON,
-      draggable: true,
+      draggable: movable,
       keyboard: false,
-      title: 'The point being picked; drag to move it',
+      title: movable ? 'The point being picked; drag to move it' : 'The Place; change its address to move it',
     }).addTo(map);
     marker.on('dragend', () => {
       const { lat, lng } = marker.getLatLng();
       setPoint({ latitude: lat, longitude: lng });
     });
-    map.panInside(marker.getLatLng(), { paddingTopLeft: [MARGIN, MARGIN], paddingBottomRight: uncoveredPadding() });
+    map.panInside(marker.getLatLng(), { paddingTopLeft: PIN_PADDING, paddingBottomRight: uncoveredPadding() });
     return () => {
       marker.remove();
     };
-  }, [map, latitude, longitude, setPoint]);
+  }, [map, latitude, longitude, movable, setPoint]);
 
-  // Bring the open Place into the part of the map the panel does not cover.
+  // Bring the open Place into the part of the map the panel does not cover. While a form is
+  // open, the pin stands on the point and the pin's own effect brings it into view, with room
+  // for the pin; a second pan here would cut that one short.
   useEffect(() => {
     const open = places.find((place) => place.id === openId);
-    if (!map || !open) return;
+    if (!map || !open || picking) return;
     map.panInside([open.latitude, open.longitude], {
-      paddingTopLeft: [MARGIN, MARGIN],
+      paddingTopLeft: OPEN_PADDING,
       paddingBottomRight: uncoveredPadding(),
     });
-  }, [map, places, openId]);
+  }, [map, places, openId, picking]);
 
   // The markers are for pointer and touch; the Place list on the page is the
   // keyboard and screen-reader way to the same Places.

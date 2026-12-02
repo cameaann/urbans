@@ -70,7 +70,7 @@ export function EditPlaceForm({
           aria-describedby="place-address-hint"
         />
         <p id="place-address-hint" className="form-hint place-address-hint" aria-live="polite">
-          {addressHint(address.status)}
+          {addressHint(address.status, { editing: true })}
         </p>
         <Choices field={INDOOR_OUTDOOR_FIELD} attributes={attributes} className="place-kind-choices" />
         <label htmlFor="place-description" className="visually-hidden">
@@ -97,7 +97,7 @@ export function EditPlaceForm({
       </ul>
 
       {/* The point goes with the form; the marker is moved on the map or by the address. */}
-      <PointFields initial={place.point} searchable={false} onMoved={address.onMoved} />
+      <PointFields initial={place.point} editing />
 
       <div className="form-actions">
         {/* Leaves without saving: it only opens another page, so it is a link drawn as a button. */}

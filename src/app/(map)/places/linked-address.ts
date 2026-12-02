@@ -85,8 +85,16 @@ export function useLinkedAddress(
   return { onMoved, onFound, onAddressInput, status };
 }
 
-/** The line under the address field. */
-export function addressHint(status: AddressStatus): string {
+/**
+ * The line under the address field. Editing a Place, the marker cannot be moved on the
+ * map, so the line does not suggest it.
+ */
+export function addressHint(status: AddressStatus, { editing = false } = {}): string {
+  if (editing) {
+    return status === 'not-found'
+      ? 'This address was not found on the map, so the marker stays where it was. Check the address.'
+      : 'Change the address to move the marker.';
+  }
   return status === 'not-found'
     ? 'This address was not found on the map. Drag the marker to the place instead.'
     : 'Change the address to move the marker, or drag the marker on the map.';

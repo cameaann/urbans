@@ -52,7 +52,9 @@ describe('the form that edits a Place', () => {
 
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('button', { name: /middle of the map/ })).toBeNull();
-    expect(screen.getByText(/Change the address to move the marker/)).toBeTruthy();
+    expect(screen.getByText('Change the address to move the marker.')).toBeTruthy();
+    // The marker can't be dragged while a Place is edited, so nothing suggests it.
+    expect(screen.queryByText(/drag/i)).toBeNull();
   });
 
   it('ends with Cancel, then Save', () => {
