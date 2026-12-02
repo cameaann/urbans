@@ -22,7 +22,7 @@ export default async function NewPlacePage({ searchParams }: Props) {
       <PanelClose />
       <h1 className="panel-heading">Add a Place</h1>
       {canWritePlaces(person) ? (
-        <PlaceForm action={addPlaceAction} submitText="Add the Place" initial={{ name: '', point }} withDescription={false} />
+        <PlaceForm action={addPlaceAction} initial={{ point }} />
       ) : (
         <p className="card-block panel-note">{NOT_ALLOWED_TO_WRITE}</p>
       )}

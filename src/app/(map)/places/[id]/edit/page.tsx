@@ -6,7 +6,7 @@ import { getPlace } from '@/lib/place-library';
 import { readerClient } from '@/lib/supabase-server';
 import { canWritePlaces, currentPerson, NOT_ALLOWED_TO_WRITE } from '../../../current-person';
 import { editPlaceAction } from '../../actions';
-import { PlaceForm } from '../../place-form';
+import { EditPlaceForm } from './edit-place-form';
 
 export default async function EditPlacePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -17,9 +17,11 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
   return (
     <main className="panel">
       <PanelClose />
-      <h1 className="panel-heading">Edit {place.name}</h1>
+      {/* The form looks like the card, so its name is a field, not a heading; this one is for screen readers. */}
+      <h1 className="visually-hidden">Edit {place.name}</h1>
       {canWritePlaces(person) ? (
-        <PlaceForm
+        <EditPlaceForm
+          place={place}
           action={editPlaceAction.bind(null, place.id, {
             name: place.name,
             address: place.address,
@@ -28,15 +30,6 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
             longitude: place.point.longitude,
             attributes: place.attributes,
           })}
-          submitText="Save"
-          initial={{
-            name: place.name,
-            point: place.point,
-            address: place.address,
-            description: place.description,
-            attributes: place.attributes,
-          }}
-          withDescription
           cancelHref={`/places/${place.id}`}
         />
       ) : (

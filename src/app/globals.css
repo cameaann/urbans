@@ -150,13 +150,12 @@ body {
   border-radius: 20px;
 }
 
-/* Low, so the whole card fits beside the map without scrolling. */
 .place-image-empty {
-  height: 88px;
+  height: 150px;
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 4px;
+  gap: 8px;
   background: #e9ede6;
   color: var(--muted);
   font-size: 14px;
@@ -683,41 +682,122 @@ body {
   color: #3c4440;
 }
 
-/* The attributes on the edit form: each a row of choices, "Not known yet" among them. */
-.attribute-fields {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+
+/* ---------- Editing a Place: laid out like its card ---------- */
+
+/* The fields read like the card's text, and show they can be typed in on hover and focus. */
+.place-title-input,
+.place-address-input,
+.description-input {
+  display: block;
+  width: calc(100% - 20px);
+  margin: 0 10px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  color: var(--ink);
 }
 
-.attribute-fields > legend {
-  padding: 0;
-  margin-bottom: 4px;
+.place-title-input:hover,
+.place-address-input:hover,
+.description-input:hover,
+.place-title-input:focus,
+.place-address-input:focus,
+.description-input:focus {
+  border-color: #b9c2bb;
+  background: white;
 }
 
-.attribute-field {
+.place-title-input {
+  margin-top: 12px;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.place-address-input {
+  margin-top: 4px;
+  font-size: 15px;
+  color: #3c4440;
+}
+
+.place-address-hint {
+  margin: 2px 18px 0;
+}
+
+.description-input {
+  margin-top: 8px;
+  resize: vertical;
+  color: #4a524d;
+}
+
+/* An attribute's choices: small buttons in a row, the chosen one dark. */
+.choice-chips {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.attribute-field legend {
-  float: left;
-  width: 100%;
-  padding: 0;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.attribute-option {
-  display: inline-flex;
-  align-items: center;
   gap: 4px;
-  font-size: 14px;
+}
+
+.choice-chip {
+  position: relative;
+}
+
+/* The radio button stays for the keyboard and screen readers; the pill is what is seen. */
+.choice-chip input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice-chip span {
+  display: inline-block;
+  min-width: 34px;
+  padding: 3px 10px;
+  border: 1px solid #b9c2bb;
+  border-radius: 999px;
+  background: white;
+  font-size: 13px;
+  text-align: center;
+  color: var(--ink);
+}
+
+.choice-chip input:checked + span {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: white;
+}
+
+.choice-chip input:focus-visible + span {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.place-kind-choices {
+  margin: 8px 10px 0;
+}
+
+/* A tile on the edit form: the choices take the place of Yes / No / ?. */
+.tile-edit {
+  grid-template-areas:
+    'icon value'
+    'name name';
+}
+
+.tile-edit .tile-choices {
+  grid-area: value;
+  justify-self: end;
+}
+
+/* "Not known yet" chosen: the tile looks like the card's dashed one. */
+.tile-edit:has(input[value='unknown']:checked) {
+  background: transparent;
+  border: 1.5px dashed #c2cac3;
+}
+
+.place-card-form .form-actions {
+  margin-top: 10px;
 }

@@ -39,13 +39,17 @@ const TILE_NAMES: Record<TileAttribute, string> = {
   transportStop: 'Transport stop nearby',
 };
 
+const TILE_ICONS: Record<TileAttribute, IconName> = {
+  rainShelter: 'umbrella',
+  seating: 'chair',
+  toiletOrCafe: 'coffee',
+  transportStop: 'tram',
+};
+
 function tilesFor(attributes: PlaceAttributes): Tile[] {
-  return [
-    tile(attributes, 'rainShelter', 'umbrella', TILE_NAMES.rainShelter),
-    tile(attributes, 'seating', 'chair', TILE_NAMES.seating),
-    tile(attributes, 'toiletOrCafe', 'coffee', TILE_NAMES.toiletOrCafe),
-    tile(attributes, 'transportStop', 'tram', TILE_NAMES.transportStop),
-  ];
+  return (['rainShelter', 'seating', 'toiletOrCafe', 'transportStop'] as const).map((attribute) =>
+    tile(attributes, attribute, TILE_ICONS[attribute], TILE_NAMES[attribute]),
+  );
 }
 
 /** Indoor or outdoor and the season it gives (ADR-0007), in one line under the name. */
@@ -114,18 +118,34 @@ export function attributeChangeFromForm(formData: FormData): PlaceChange | null 
   return choice ? { [attribute]: choice.setsTo } : null;
 }
 
-/** One attribute as the edit form asks for it: its field name, what it is called, and its choices. */
-export type AttributeField = { attribute: keyof PlaceAttributes; name: string; choices: { value: string; shown: string }[] };
+/**
+ * One attribute as the edit form asks for it: its field name, what it is called, its icon
+ * (the four tiles), and its choices, each with what it shows and what a screen reader says.
+ */
+export type AttributeField = {
+  attribute: keyof PlaceAttributes;
+  name: string;
+  icon?: IconName;
+  choices: { value: string; shown: string; spoken: string }[];
+};
 
-/** All five attributes, in the order the card shows them, for the edit form. */
-export const ATTRIBUTE_FIELDS: AttributeField[] = [
-  { attribute: 'indoorOutdoor', name: 'Indoor or outdoor', choices: INDOOR_OUTDOOR_CHOICES },
-  ...TILE_ATTRIBUTES.map((attribute) => ({
-    attribute,
-    name: TILE_NAMES[attribute],
-    choices: TILE_CHOICES.map(({ value, spoken }) => ({ value, shown: spoken[0].toUpperCase() + spoken.slice(1) })),
-  })),
-];
+/** Indoor or outdoor, as the edit form asks for it, in the line under the name. */
+export const INDOOR_OUTDOOR_FIELD: AttributeField = {
+  attribute: 'indoorOutdoor',
+  name: 'Indoor or outdoor',
+  choices: INDOOR_OUTDOOR_CHOICES,
+};
+
+/** The four tiles, as the edit form asks for them: the same tiles as on the card. */
+export const TILE_FIELDS: AttributeField[] = TILE_ATTRIBUTES.map((attribute) => ({
+  attribute,
+  name: TILE_NAMES[attribute],
+  icon: TILE_ICONS[attribute],
+  choices: TILE_CHOICES,
+}));
+
+/** All five attributes, in the order the card shows them. */
+export const ATTRIBUTE_FIELDS: AttributeField[] = [INDOOR_OUTDOOR_FIELD, ...TILE_FIELDS];
 
 /** The value an edit form field currently has, as the word it sends. */
 export function attributeFieldValue(attributes: PlaceAttributes, attribute: keyof PlaceAttributes): string {
