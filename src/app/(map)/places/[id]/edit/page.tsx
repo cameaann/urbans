@@ -26,9 +26,16 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
             description: place.description,
             latitude: place.point.latitude,
             longitude: place.point.longitude,
+            attributes: place.attributes,
           })}
           submitText="Save"
-          initial={{ name: place.name, point: place.point, address: place.address, description: place.description }}
+          initial={{
+            name: place.name,
+            point: place.point,
+            address: place.address,
+            description: place.description,
+            attributes: place.attributes,
+          }}
           withDescription
           cancelHref={`/places/${place.id}`}
         />

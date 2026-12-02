@@ -1,5 +1,14 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { addPlace, changesFrom, DuplicatePlace, getPlace, listPlacesForMap, updatePlace, WriteRefused } from '@/lib/place-library';
+import {
+  addPlace,
+  changesFrom,
+  DuplicatePlace,
+  getPlace,
+  listPlacesForMap,
+  updatePlace,
+  WriteRefused,
+  type PlaceAttributes,
+} from '@/lib/place-library';
 import { anonymousClient, deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
 
 const created: string[] = [];
@@ -104,6 +113,15 @@ describe('an Organizer adds a Place', () => {
   });
 });
 
+/** The attributes arrangeKnownPlace gives its Place. */
+const KALLIO_LIBRARY_ATTRIBUTES = {
+  indoorOutdoor: 'indoor',
+  rainShelter: true,
+  seating: false,
+  toiletOrCafe: true,
+  transportStop: null,
+} as const satisfies PlaceAttributes;
+
 /** An approved Place with some attributes known, arranged directly in the database. */
 async function arrangeKnownPlace() {
   const { data, error } = await serviceRoleClient()
@@ -182,7 +200,7 @@ describe('an Organizer edits a Place', () => {
 
   it('from a form, changes only what the form changed, so a newer edit by someone else stays', async () => {
     const id = await arrangeKnownPlace();
-    const openedWith = { name: 'Test: Kallio library', description: 'Big windows.', address: null, latitude: 60.184, longitude: 24.95 };
+    const openedWith = { name: 'Test: Kallio library', description: 'Big windows.', address: null, latitude: 60.184, longitude: 24.95, attributes: KALLIO_LIBRARY_ATTRIBUTES };
     // Another Organizer saves a new description while the first one still has the form open.
     await updatePlace(await organizerClient(), id, { description: 'Quiet on weekday mornings.' });
 
@@ -195,12 +213,19 @@ describe('an Organizer edits a Place', () => {
   });
 
   it('from a form, counts only real changes: spaces around a name or an emptied-out description are not one', () => {
-    const openedWith = { name: 'Test: Kallio library', description: null, address: 'Helsinginkatu 24, 00530 Helsinki', latitude: 60.184, longitude: 24.95 };
+    const openedWith = { name: 'Test: Kallio library', description: null, address: 'Helsinginkatu 24, 00530 Helsinki', latitude: 60.184, longitude: 24.95, attributes: KALLIO_LIBRARY_ATTRIBUTES };
 
     expect(changesFrom(openedWith, { ...openedWith, name: '  Test:  Kallio library ', description: '  ', address: 'Helsinginkatu  24, 00530 Helsinki ' })).toEqual({});
     // A point is one thing: if it moved at all, both coordinates go, so they stay a pair.
     expect(changesFrom(openedWith, { ...openedWith, latitude: 60.185 })).toEqual({ latitude: 60.185, longitude: 24.95 });
     expect(changesFrom(openedWith, { ...openedWith, address: 'Helsinginkatu 22, 00530 Helsinki' })).toEqual({ address: 'Helsinginkatu 22, 00530 Helsinki' });
+    // Of the five attributes, only those changed are sent.
+    expect(
+      changesFrom(openedWith, {
+        ...openedWith,
+        attributes: { ...KALLIO_LIBRARY_ATTRIBUTES, seating: true, transportStop: false, indoorOutdoor: null },
+      }),
+    ).toEqual({ seating: true, transportStop: false, indoorOutdoor: null });
   });
 
   it('is refused when a new name or point makes it a second copy of a Place on the map', async () => {

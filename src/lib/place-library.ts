@@ -264,6 +264,7 @@ export type PlaceFormValues = {
   description: string | null;
   latitude: number;
   longitude: number;
+  attributes: PlaceAttributes;
 };
 
 /**
@@ -285,6 +286,11 @@ export function changesFrom(openedWith: PlaceFormValues, submitted: PlaceFormVal
   if (submitted.latitude !== openedWith.latitude || submitted.longitude !== openedWith.longitude) {
     change.latitude = submitted.latitude;
     change.longitude = submitted.longitude;
+  }
+  for (const attribute of Object.keys(submitted.attributes) as (keyof PlaceAttributes)[]) {
+    if (submitted.attributes[attribute] !== openedWith.attributes[attribute]) {
+      Object.assign(change, { [attribute]: submitted.attributes[attribute] });
+    }
   }
   return change;
 }

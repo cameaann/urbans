@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useActionState, useEffect, useRef, type RefObject } from 'react';
-import type { Point } from '@/lib/place-library';
+import { ATTRIBUTE_FIELDS, attributeFieldValue } from '@/components/place-card';
+import type { PlaceAttributes, Point } from '@/lib/place-library';
 import { addressAt, type MapSuggestion } from '@/lib/place-search';
 import { PointFields } from '../point-picker';
 import type { PlaceFormResult } from './actions';
@@ -11,7 +12,14 @@ type Props = {
   action: (previous: PlaceFormResult, formData: FormData) => Promise<PlaceFormResult>;
   submitText: string;
   /** Empty for a new Place (perhaps with a point from the map); the current values when editing one. */
-  initial: { name: string; point: Point | null; address?: string | null; description?: string | null };
+  initial: {
+    name: string;
+    point: Point | null;
+    address?: string | null;
+    description?: string | null;
+    /** Given when editing: the attributes then show, each to be changed or set back to "not known yet". */
+    attributes?: PlaceAttributes;
+  };
   /** A new Place starts with only a name, an address and a point; the description is added by editing. */
   withDescription: boolean;
   /** Where "Cancel" goes, leaving without saving; no "Cancel" without it. */
@@ -48,6 +56,8 @@ export function PlaceForm({ action, submitText, initial, withDescription, cancel
   // React empties a form's uncontrolled fields after each action, a failed one too; what
   // was typed comes back with the error and becomes the default again, so nothing is lost.
   const shown = result.typed ?? initial;
+  // Only an edit shows the attributes: a new Place starts with all of them "not known yet".
+  const shownAttributes = initial.attributes ? (result.typed?.attributes ?? initial.attributes) : null;
   const nameField = useRef<HTMLInputElement>(null);
   const addressField = useRef<HTMLInputElement>(null);
   const fillName = useFillIn(nameField);
@@ -115,6 +125,28 @@ export function PlaceForm({ action, submitText, initial, withDescription, cancel
       <p id="place-address-hint" className="form-hint">
         Street and number, postcode and city. Filled in from the map; correct it if it is wrong.
       </p>
+      {shownAttributes && (
+        // All five attributes, each with "Not known yet" too: where a known value is changed.
+        <fieldset className="attribute-fields">
+          <legend>Attributes</legend>
+          {ATTRIBUTE_FIELDS.map((field) => (
+            <fieldset key={field.attribute} className="attribute-field">
+              <legend>{field.name}</legend>
+              {field.choices.map((choice) => (
+                <label key={choice.value} className="attribute-option">
+                  <input
+                    type="radio"
+                    name={field.attribute}
+                    value={choice.value}
+                    defaultChecked={attributeFieldValue(shownAttributes, field.attribute) === choice.value}
+                  />
+                  {choice.shown}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </fieldset>
+      )}
       {withDescription && (
         <>
           <label htmlFor="place-description">Description</label>

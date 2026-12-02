@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { attributeChangeFromForm, PlaceCard } from '@/components/place-card';
+import { attributeChangeFromForm, attributesFromForm, PlaceCard } from '@/components/place-card';
 import type { Place, PlaceChange } from '@/lib/place-library';
 
 afterEach(cleanup);
@@ -184,17 +184,15 @@ describe('Place card', () => {
       await waitFor(() => expect(sent).toEqual([{ toiletOrCafe: true }]));
     });
 
-    it('lets a known tile be changed, or set back to not known yet', async () => {
-      const { action, sent } = recordingAction();
-      render(<PlaceCard place={kaivopuisto} today={JULY} setAttribute={action} />);
+    it('offers no change of a known value on the card: that is done on the edit page', () => {
+      render(<PlaceCard place={kaivopuisto} today={JULY} setAttribute={recordingAction().action} />);
 
-      fireEvent.click(screen.getByLabelText('Change Somewhere to sit'));
-      fireEvent.click(screen.getByRole('button', { name: 'Somewhere to sit: not known yet' }));
-      await waitFor(() => expect(sent).toEqual([{ seating: null }]));
-
-      // The value it already has is not offered again.
-      expect(screen.queryByRole('button', { name: 'Somewhere to sit: yes' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Somewhere to sit: no' })).toBeTruthy();
+      // Outdoor is known, and so are three tiles: only the not-known-yet tile has buttons.
+      expect(screen.queryByText('Change')).toBeNull();
+      expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
+        'Toilet or cafe nearby: yes',
+        'Toilet or cafe nearby: no',
+      ]);
     });
 
     it('lets indoor or outdoor be filled in when not known yet', async () => {
@@ -206,15 +204,27 @@ describe('Place card', () => {
       await waitFor(() => expect(sent).toEqual([{ indoorOutdoor: 'outdoor' }]));
     });
 
-    it('lets a known indoor or outdoor be changed, or set back to not known yet', async () => {
-      const { action, sent } = recordingAction();
-      render(<PlaceCard place={kaivopuisto} today={JULY} setAttribute={action} />);
+    it('reads all five attributes from the edit form, "not known yet" included', () => {
+      const data = new FormData();
+      for (const [key, value] of Object.entries({
+        indoorOutdoor: 'outdoor',
+        rainShelter: 'yes',
+        seating: 'no',
+        toiletOrCafe: 'unknown',
+        transportStop: 'yes',
+      })) {
+        data.set(key, value);
+      }
 
-      fireEvent.click(screen.getByLabelText('Change Indoor or outdoor'));
-      expect(screen.getByRole('button', { name: 'Indoor or outdoor: indoor' })).toBeTruthy();
-      fireEvent.click(screen.getByRole('button', { name: 'Indoor or outdoor: not known yet' }));
-
-      await waitFor(() => expect(sent).toEqual([{ indoorOutdoor: null }]));
+      expect(attributesFromForm(data)).toEqual({
+        indoorOutdoor: 'outdoor',
+        rainShelter: true,
+        seating: false,
+        toiletOrCafe: null,
+        transportStop: true,
+      });
+      data.set('seating', 'maybe');
+      expect(attributesFromForm(data)).toBeNull();
     });
 
     it('reads no change from a form the card never sends', () => {

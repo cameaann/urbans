@@ -32,12 +32,19 @@ function tile(attributes: PlaceAttributes, attribute: TileAttribute, icon: IconN
   return { attribute, icon, name, state: value === null ? 'unknown' : value ? 'yes' : 'no' };
 }
 
+const TILE_NAMES: Record<TileAttribute, string> = {
+  rainShelter: 'Rain shelter',
+  seating: 'Somewhere to sit',
+  toiletOrCafe: 'Toilet or cafe nearby',
+  transportStop: 'Transport stop nearby',
+};
+
 function tilesFor(attributes: PlaceAttributes): Tile[] {
   return [
-    tile(attributes, 'rainShelter', 'umbrella', 'Rain shelter'),
-    tile(attributes, 'seating', 'chair', 'Somewhere to sit'),
-    tile(attributes, 'toiletOrCafe', 'coffee', 'Toilet or cafe nearby'),
-    tile(attributes, 'transportStop', 'tram', 'Transport stop nearby'),
+    tile(attributes, 'rainShelter', 'umbrella', TILE_NAMES.rainShelter),
+    tile(attributes, 'seating', 'chair', TILE_NAMES.seating),
+    tile(attributes, 'toiletOrCafe', 'coffee', TILE_NAMES.toiletOrCafe),
+    tile(attributes, 'transportStop', 'tram', TILE_NAMES.transportStop),
   ];
 }
 
@@ -107,10 +114,51 @@ export function attributeChangeFromForm(formData: FormData): PlaceChange | null 
   return choice ? { [attribute]: choice.setsTo } : null;
 }
 
+/** One attribute as the edit form asks for it: its field name, what it is called, and its choices. */
+export type AttributeField = { attribute: keyof PlaceAttributes; name: string; choices: { value: string; shown: string }[] };
+
+/** All five attributes, in the order the card shows them, for the edit form. */
+export const ATTRIBUTE_FIELDS: AttributeField[] = [
+  { attribute: 'indoorOutdoor', name: 'Indoor or outdoor', choices: INDOOR_OUTDOOR_CHOICES },
+  ...TILE_ATTRIBUTES.map((attribute) => ({
+    attribute,
+    name: TILE_NAMES[attribute],
+    choices: TILE_CHOICES.map(({ value, spoken }) => ({ value, shown: spoken[0].toUpperCase() + spoken.slice(1) })),
+  })),
+];
+
+/** The value an edit form field currently has, as the word it sends. */
+export function attributeFieldValue(attributes: PlaceAttributes, attribute: keyof PlaceAttributes): string {
+  const value = attributes[attribute];
+  if (value === null) return 'unknown';
+  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  return value;
+}
+
 /**
- * Buttons that set one attribute. "Not known yet" shows them at once, so filling it in
- * is one press; a known value hides them behind "Change", so the card stays calm.
- * The value the attribute already has is not offered.
+ * All five attributes as the edit form sends them, each "not known yet" included; null for
+ * a form the card's fields never send.
+ */
+export function attributesFromForm(formData: FormData): PlaceAttributes | null {
+  const read: Partial<Record<keyof PlaceAttributes, unknown>> = {};
+  for (const { attribute } of ATTRIBUTE_FIELDS) {
+    const change = attributeChangeFromForm(withOne(attribute, String(formData.get(attribute) ?? '')));
+    if (!change) return null;
+    read[attribute] = change[attribute];
+  }
+  return read as PlaceAttributes;
+}
+
+function withOne(attribute: string, value: string): FormData {
+  const data = new FormData();
+  data.set('attribute', attribute);
+  data.set('value', value);
+  return data;
+}
+
+/**
+ * Buttons that fill in an attribute not known yet, one press from the card. Changing a
+ * known value is done on the edit page, so the card stays a card to read.
  */
 function AttributeChoices({
   action,
@@ -125,24 +173,18 @@ function AttributeChoices({
   current: string;
   choices: Choice[];
 }) {
-  const form = (
+  if (current !== 'unknown') return null;
+  return (
     <form action={action} className="attribute-choices">
       <input type="hidden" name="attribute" value={attribute} />
       {choices
-        .filter((choice) => choice.value !== current)
+        .filter((choice) => choice.value !== 'unknown')
         .map((choice) => (
           <button key={choice.value} type="submit" name="value" value={choice.value} aria-label={`${name}: ${choice.spoken}`}>
             {choice.shown}
           </button>
         ))}
     </form>
-  );
-  if (current === 'unknown') return form;
-  return (
-    <details className="attribute-change">
-      <summary aria-label={`Change ${name}`}>Change</summary>
-      {form}
-    </details>
   );
 }
 
@@ -261,7 +303,7 @@ function PastMeetups({ pastMeetups }: { pastMeetups: PastMeetup[] }) {
                   rel="noopener noreferrer"
                   aria-label={`${calendarDateText(meetup.date)} on Instagram`}
                 >
-                  <Icon name="instagram" size={16} />
+                  <Icon name="instagram" size={13} />
                 </a>
               )}
             </li>

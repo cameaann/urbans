@@ -5,8 +5,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { loginPath } from '@/lib/login';
 import { signedInPerson } from '@/lib/people';
-import { attributeChangeFromForm } from '@/components/place-card';
-import { addPlace, changesFrom, DuplicatePlace, InvalidPlace, updatePlace, WriteRefused, type PlaceFormValues } from '@/lib/place-library';
+import { attributeChangeFromForm, attributesFromForm } from '@/components/place-card';
+import { addPlace, changesFrom, DuplicatePlace, InvalidPlace, updatePlace, WriteRefused, type PlaceAttributes, type PlaceFormValues } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../current-person';
 
@@ -16,7 +16,7 @@ import { NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../current-person';
  */
 export type PlaceFormResult = {
   error: string | null;
-  typed?: { name: string; address: string; description: string | null };
+  typed?: { name: string; address: string; description: string | null; attributes?: PlaceAttributes };
   /** When the Place is already on the map: that Place, for a link to open it. */
   existing?: { id: string; name: string };
 };
@@ -38,6 +38,8 @@ function formError(error: unknown, formData: FormData): PlaceFormResult {
     name: text(formData, 'name'),
     address: text(formData, 'address'),
     description: formData.has('description') ? text(formData, 'description') : null,
+    // The edit form's attributes, when it has them.
+    attributes: attributesFromForm(formData) ?? undefined,
   };
   if (error instanceof InvalidPlace) return { error: error.message, typed };
   if (error instanceof DuplicatePlace) return { error: error.message, typed, existing: error.existing };
@@ -84,12 +86,15 @@ export async function editPlaceAction(
   formData: FormData,
 ): Promise<PlaceFormResult> {
   const client = await signedInClient(`/places/${placeId}/edit`);
+  const attributes = attributesFromForm(formData);
+  if (!attributes) throw new Error('The edit form sent an attribute value it does not have.');
   const submitted = {
     name: text(formData, 'name'),
     address: text(formData, 'address'),
     description: text(formData, 'description'),
     latitude: coordinate(formData, 'latitude'),
     longitude: coordinate(formData, 'longitude'),
+    attributes,
   };
   try {
     await updatePlace(client, placeId, changesFrom(openedWith, submitted));
