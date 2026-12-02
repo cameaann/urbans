@@ -66,15 +66,15 @@ export function PlaceForm({ action, submitText, initial, withDescription, cancel
         </>
       )}
       <div className="form-actions">
-        <button type="submit" disabled={pending}>
-          {pending ? 'Saving…' : submitText}
-        </button>
         {cancelHref && (
           // Leaves without saving: it only opens another page, so it is a link drawn as a button.
           <Link href={cancelHref} className="secondary-button">
             Cancel
           </Link>
         )}
+        <button type="submit" disabled={pending}>
+          {pending ? 'Saving…' : submitText}
+        </button>
       </div>
     </form>
   );
