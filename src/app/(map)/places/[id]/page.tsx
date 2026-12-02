@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PanelClose } from '@/components/panel-close';
 import { PlaceCard } from '@/components/place-card';
@@ -25,15 +24,12 @@ export default async function PlacePage({ params, searchParams }: Props) {
           Your change was not saved. {NOT_ALLOWED_TO_WRITE}
         </p>
       )}
-      <PlaceCard place={place} today={new Date()} setAttribute={canEdit ? setPlaceAttributeAction.bind(null, place.id) : undefined} />
-      {canEdit && (
-        <p className="panel-note">
-          {/* It opens another page, so it is a link, drawn as a button. */}
-          <Link href={`/places/${place.id}/edit`} className="panel-button">
-            Edit Place
-          </Link>
-        </p>
-      )}
+      <PlaceCard
+        place={place}
+        today={new Date()}
+        setAttribute={canEdit ? setPlaceAttributeAction.bind(null, place.id) : undefined}
+        editHref={canEdit ? `/places/${place.id}/edit` : undefined}
+      />
     </main>
   );
 }

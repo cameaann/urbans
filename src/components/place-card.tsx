@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Icon, type IconName } from '@/components/icons';
 import {
   calendarDateText,
@@ -150,11 +151,14 @@ export function PlaceCard({
   place,
   today,
   setAttribute,
+  editHref,
 }: {
   place: Place;
   today: Date;
   /** Given only to someone who may set attributes; without it the card is for reading. */
   setAttribute?: SetAttributeAction;
+  /** The page that edits the Place's name, point and description, for someone who may. */
+  editHref?: string;
 }) {
   const tiles = tilesFor(place.attributes);
   return (
@@ -166,7 +170,15 @@ export function PlaceCard({
           </span>
           <span>No image yet</span>
         </div>
-        <h1>{place.name}</h1>
+        <div className="place-title">
+          <h1>{place.name}</h1>
+          {editHref && (
+            // Up here, under the image, it is seen without scrolling the card.
+            <Link href={editHref} className="round-icon edit-place" aria-label="Edit Place" title="Edit Place">
+              <Icon name="pencil" size={18} />
+            </Link>
+          )}
+        </div>
         <div className="place-kind">
           <p>{kindAndSeasonText(place.attributes)}</p>
           {setAttribute && (

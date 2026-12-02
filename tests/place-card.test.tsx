@@ -124,6 +124,22 @@ describe('Place card', () => {
     expect(screen.getByText('Warm, with a cafe upstairs.')).toBeTruthy();
   });
 
+  describe('the way to edit the Place', () => {
+    it('is a pencil under the image, named "Edit Place", for someone who may edit', () => {
+      render(<PlaceCard place={kaivopuisto} today={JULY} editHref="/places/1/edit" />);
+
+      const edit = screen.getByRole('link', { name: 'Edit Place' });
+      expect(edit.getAttribute('href')).toBe('/places/1/edit');
+      expect(edit.closest('.place-intro')).not.toBeNull();
+    });
+
+    it('is not there for a reader', () => {
+      render(<PlaceCard place={kaivopuisto} today={JULY} />);
+
+      expect(screen.queryByRole('link', { name: 'Edit Place' })).toBeNull();
+    });
+  });
+
   describe('setting attributes', () => {
     /** Stands in for the server action: records the change each submitted form asks for. */
     function recordingAction() {

@@ -633,3 +633,27 @@ body {
   cursor: pointer;
   white-space: nowrap;
 }
+
+/* The Place's name, and for someone who may edit it, a pencil beside it under the image. */
+.place-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.place-title h1 {
+  flex: 1;
+  margin-right: 0;
+}
+
+.edit-place {
+  flex: none;
+  margin: 14px 6px 0 0;
+  border: 1px solid #d5dcd6;
+  text-decoration: none;
+}
+
+.edit-place:hover,
+.edit-place:focus-visible {
+  background: #eef2ee;
+}
