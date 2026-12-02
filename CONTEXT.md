@@ -45,7 +45,9 @@ The ubiquitous language of the project. Use these words in issue titles, tests,
 schema and UI copy; don't drift to the synonyms listed as avoided.
 
 - **Place** — a location where the club sketches. Carries a name, a point on the
-  map, a free-text description, five structured attributes (see below) and at
+  map, an address (street and number, postcode and city: it tells two Places of
+  one name apart; seeded Places have none until someone edits them), a free-text
+  description, five structured attributes (see below) and at
   most one Place image.
   _Avoid: Location, Spot, Venue._
 - **Place image** — the one optional picture of a Place: a photo or a sketch,

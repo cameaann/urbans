@@ -28,8 +28,12 @@ quietly break or start costing money.
 - The browser calls it directly as the person types, after a short pause and
   only from three letters on. Answers are limited to the Helsinki metropolitan
   area, where the club meets. All of this is in `src/lib/place-search.ts`.
-- The search only suggests a point. The point is saved with the Place as
-  before; nothing from the search service is stored.
+- The search only suggests a point and an address. Both are saved with the
+  Place as the person leaves them in the form, which they can correct; nothing
+  else from the search service is stored.
+- When the point is set on the map itself (a click, a drag), the form asks the
+  same service for the address at that point (its reverse search), so the
+  address is filled in either way.
 
 ## Consequences
 
@@ -40,8 +44,8 @@ quietly break or start costing money.
   If the server is down or slow, the field says so, and clicking the map still
   works.
 - What a person types in the search, and their IP address, reach komoot, which
-  runs the server. Only the place's name or address is sent: no account or
-  personal data.
+  runs the server, and so do the points whose address is looked up. Only a
+  place's name or address, or a point, is sent: no account or personal data.
 - The quality of names depends on OpenStreetMap. Well-known places are found
   by their names; a smaller one may have to be found by its street.
 - Moving to another search service, or to a self-hosted Photon, is a change to

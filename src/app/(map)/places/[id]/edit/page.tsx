@@ -22,12 +22,13 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
         <PlaceForm
           action={editPlaceAction.bind(null, place.id, {
             name: place.name,
+            address: place.address,
             description: place.description,
             latitude: place.point.latitude,
             longitude: place.point.longitude,
           })}
           submitText="Save"
-          initial={{ name: place.name, point: place.point, description: place.description }}
+          initial={{ name: place.name, point: place.point, address: place.address, description: place.description }}
           withDescription
           cancelHref={`/places/${place.id}`}
         />

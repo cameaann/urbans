@@ -16,7 +16,7 @@ import { NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../current-person';
  */
 export type PlaceFormResult = {
   error: string | null;
-  typed?: { name: string; description: string | null };
+  typed?: { name: string; address: string; description: string | null };
   /** When the Place is already on the map: that Place, for a link to open it. */
   existing?: { id: string; name: string };
 };
@@ -34,7 +34,11 @@ async function signedInClient(from: string): Promise<SupabaseClient> {
 
 /** Turns what the library refuses into words for the form; anything else is a real failure. */
 function formError(error: unknown, formData: FormData): PlaceFormResult {
-  const typed = { name: text(formData, 'name'), description: formData.has('description') ? text(formData, 'description') : null };
+  const typed = {
+    name: text(formData, 'name'),
+    address: text(formData, 'address'),
+    description: formData.has('description') ? text(formData, 'description') : null,
+  };
   if (error instanceof InvalidPlace) return { error: error.message, typed };
   if (error instanceof DuplicatePlace) return { error: error.message, typed, existing: error.existing };
   if (error instanceof WriteRefused) return { error: NOT_ALLOWED_TO_WRITE, typed };
@@ -57,6 +61,7 @@ export async function addPlaceAction(_previous: PlaceFormResult, formData: FormD
   try {
     ({ placeId } = await addPlace(client, {
       name: text(formData, 'name'),
+      address: text(formData, 'address'),
       latitude: coordinate(formData, 'latitude'),
       longitude: coordinate(formData, 'longitude'),
     }));
@@ -81,6 +86,7 @@ export async function editPlaceAction(
   const client = await signedInClient(`/places/${placeId}/edit`);
   const submitted = {
     name: text(formData, 'name'),
+    address: text(formData, 'address'),
     description: text(formData, 'description'),
     latitude: coordinate(formData, 'latitude'),
     longitude: coordinate(formData, 'longitude'),

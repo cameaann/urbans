@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { searchTheMap } from '@/lib/place-search';
+import { addressAt, searchTheMap } from '@/lib/place-search';
 
 /** A search service answering with these features, recording what it was asked. */
 function serviceAnswering(features: unknown[]) {
@@ -69,9 +69,57 @@ describe('searching the map for a place', () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it('gives each place its address as people write it: street and number, postcode and city', async () => {
+    const museum = {
+      type: 'Feature',
+      properties: {
+        osm_type: 'W', osm_id: 31984997, osm_value: 'gallery', type: 'house', name: 'Didrichsen Art Museum',
+        street: 'Kuusilahdenkuja', housenumber: '1', district: 'Munkkiniemi', city: 'Helsinki', postcode: '00340',
+      },
+      geometry: { type: 'Point', coordinates: [24.85623, 60.185276] },
+    };
+    const steps = {
+      type: 'Feature',
+      // The place is itself a street, so its name is the street.
+      properties: { osm_type: 'W', osm_id: 29478214, osm_value: 'steps', type: 'street', name: 'Tuomiokirkon portaat', district: 'Kruununhaka', city: 'Helsinki', postcode: '00170' },
+      geometry: { type: 'Point', coordinates: [24.9522, 60.17] },
+    };
+    const { fetchImpl } = serviceAnswering([museum, kaivopuistoPark, steps]);
+
+    expect((await searchTheMap('anything', { fetchImpl })).map((s) => s.address)).toEqual([
+      'Kuusilahdenkuja 1, 00340 Helsinki',
+      // A park has no street: its district says where it is.
+      'Kaivopuisto, Helsinki',
+      'Tuomiokirkon portaat, 00170 Helsinki',
+    ]);
+  });
+
   it('fails when the service fails, so the field can say so', async () => {
     const fetchImpl = (async () => new Response('busy', { status: 503 })) as typeof fetch;
 
     await expect(searchTheMap('Kaivopuisto', { fetchImpl })).rejects.toThrow();
+  });
+});
+
+describe('finding the address at a point on the map', () => {
+  it('gives the address of what stands there, asking the service about that point', async () => {
+    const { fetchImpl, asked } = serviceAnswering([
+      {
+        type: 'Feature',
+        properties: { osm_type: 'W', osm_id: 31984997, name: 'Didrichsen Art Museum', street: 'Kuusilahdenkuja', housenumber: '1', city: 'Helsinki', postcode: '00340' },
+        geometry: { type: 'Point', coordinates: [24.85623, 60.185276] },
+      },
+    ]);
+
+    expect(await addressAt({ latitude: 60.18527, longitude: 24.85621 }, { fetchImpl })).toBe('Kuusilahdenkuja 1, 00340 Helsinki');
+    expect(asked[0].pathname).toBe('/reverse');
+    expect(asked[0].searchParams.get('lat')).toBe('60.18527');
+    expect(asked[0].searchParams.get('lon')).toBe('24.85621');
+  });
+
+  it('gives no address where the service knows of none, such as out at sea', async () => {
+    const { fetchImpl } = serviceAnswering([]);
+
+    expect(await addressAt({ latitude: 60.1, longitude: 24.9 }, { fetchImpl })).toBeNull();
   });
 });

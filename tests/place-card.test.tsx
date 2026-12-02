@@ -12,6 +12,7 @@ const nothingKnown: Place = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Hakaniemi Market Hall',
   point: { latitude: 60.1795, longitude: 24.951 },
+  address: null,
   description: null,
   attributes: { indoorOutdoor: null, rainShelter: null, seating: null, toiletOrCafe: null, transportStop: null },
   pastMeetups: [],
@@ -122,6 +123,24 @@ describe('Place card', () => {
   it('shows the description when there is one', () => {
     render(<PlaceCard place={{ ...nothingKnown, description: 'Warm, with a cafe upstairs.' }} today={JULY} />);
     expect(screen.getByText('Warm, with a cafe upstairs.')).toBeTruthy();
+  });
+
+  describe('the address', () => {
+    it('shows under the name, so two Places of one name can be told apart', () => {
+      render(<PlaceCard place={{ ...nothingKnown, address: 'Hämeentie 1, 00530 Helsinki' }} today={JULY} />);
+
+      const name = screen.getByRole('heading', { level: 1, name: 'Hakaniemi Market Hall' });
+      const address = screen.getByText('Hämeentie 1, 00530 Helsinki');
+      expect(address.tagName).toBe('ADDRESS');
+      // In the reading order, right after the name.
+      expect(name.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('is left out for a Place without one, such as a seeded Place', () => {
+      const { container } = render(<PlaceCard place={nothingKnown} today={JULY} />);
+
+      expect(container.querySelector('address')).toBeNull();
+    });
   });
 
   describe('the way to edit the Place', () => {

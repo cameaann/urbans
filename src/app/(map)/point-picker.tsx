@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Point } from '@/lib/place-library';
 import type { MapSuggestion } from '@/lib/place-search';
 import { MapSearch } from './map-search';
@@ -67,9 +67,19 @@ function rounded({ latitude, longitude }: Point): Point {
 /**
  * The point part of a Place form: a search by name, and a line saying what to do on the
  * map. The point itself goes with the form in hidden fields; people never see coordinates.
- * `onFound` hears which place a search found, so the form can use its name.
+ * `onFound` hears which place a search found, so the form can use its name and address;
+ * `onMoved` hears each point set on the map itself (a click, a drag, the middle of the map),
+ * so the form can look up the address there.
  */
-export function PointFields({ initial, onFound }: { initial: Point | null; onFound?: (found: MapSuggestion) => void }) {
+export function PointFields({
+  initial,
+  onFound,
+  onMoved,
+}: {
+  initial: Point | null;
+  onFound?: (found: MapSuggestion) => void;
+  onMoved?: (point: Point) => void;
+}) {
   const { picking, setPicking } = useContext(PickingContext);
 
   // Picking is on while the form is on the page; an edit starts at the Place's own point.
@@ -80,7 +90,20 @@ export function PointFields({ initial, onFound }: { initial: Point | null; onFou
   }, []);
 
   const point = picking?.point ?? initial;
+
+  // Tell the form when the point moved on the map: not the point the form opened with,
+  // and not one a search set (its answer brings its own address).
+  const seen = useRef({ latitude: point?.latitude, longitude: point?.longitude, bySearch: false });
+  useEffect(() => {
+    const last = seen.current;
+    if (!point || (point.latitude === last.latitude && point.longitude === last.longitude)) return;
+    const bySearch = last.bySearch;
+    seen.current = { latitude: point.latitude, longitude: point.longitude, bySearch: false };
+    if (!bySearch) onMoved?.(point);
+  }, [point?.latitude, point?.longitude]);
+
   const found = (suggestion: MapSuggestion) => {
+    seen.current.bySearch = true;
     // Go there: the place found may be outside what the map shows now.
     setPicking((current) => ({
       point: rounded(suggestion.point),

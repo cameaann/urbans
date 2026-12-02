@@ -657,3 +657,11 @@ body {
 .edit-place:focus-visible {
   background: #eef2ee;
 }
+
+/* The Place's address, under its name. */
+.place-address {
+  margin: 0 10px 4px;
+  font-size: 15px;
+  font-style: normal;
+  color: #3c4440;
+}

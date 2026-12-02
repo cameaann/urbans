@@ -13,10 +13,33 @@ export type MapSuggestion = {
   name: string;
   /** Street, district and city, as far as they are known, e.g. "Kaivopuisto, Helsinki". */
   detail: string;
+  /** The address to keep with a Place, e.g. "Kuusilahdenkuja 1, 00340 Helsinki"; see addressOf. */
+  address: string | null;
   point: Point;
 };
 
 const SEARCH_URL = 'https://photon.komoot.io/api/';
+const REVERSE_URL = 'https://photon.komoot.io/reverse';
+
+/**
+ * The address of what stands at `point`, for a point set by a click on the map; null where
+ * the service knows of nothing (out at sea, say).
+ */
+export async function addressAt(
+  point: Point,
+  { fetchImpl = fetch, signal }: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
+): Promise<string | null> {
+  const url = new URL(REVERSE_URL);
+  url.searchParams.set('lat', String(point.latitude));
+  url.searchParams.set('lon', String(point.longitude));
+  url.searchParams.set('lang', 'en');
+  url.searchParams.set('limit', '1');
+  const response = await fetchImpl(url, { signal });
+  if (!response.ok) throw new Error(`The map search answered ${response.status}.`);
+  const features = ((await response.json()) as { features?: PhotonFeature[] })?.features;
+  if (!Array.isArray(features) || features.length === 0) return null;
+  return addressOf(features[0].properties ?? {});
+}
 
 // The Helsinki metropolitan area (Espoo, Helsinki, Vantaa and around), where the club meets.
 // Without it the service ranks the whole world: "Oodi" first finds a village in Botswana.
@@ -67,9 +90,25 @@ function suggestionsFrom(answer: unknown): MapSuggestion[] {
     const id = `${textOf(properties.osm_type)}${textOf(properties.osm_id)}` || `${name}@${point.latitude},${point.longitude}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    suggestions.push({ id, name, detail: detailOf(properties, name), point });
+    suggestions.push({ id, name, detail: detailOf(properties, name), address: addressOf(properties), point });
   }
   return suggestions;
+}
+
+/**
+ * An address as people in Finland write it: street and number, then postcode and city,
+ * e.g. "Kuusilahdenkuja 1, 00340 Helsinki". A place that is itself a street (steps, a
+ * square) gives its name as the street; one with no street (a park) gives its district.
+ * Null when not even a city is known.
+ */
+function addressOf(properties: Record<string, unknown>): string | null {
+  const street = textOf(properties.street) || (textOf(properties.type) === 'street' ? textOf(properties.name) : '');
+  const where = street
+    ? [street, textOf(properties.housenumber)].filter(Boolean).join(' ')
+    : textOf(properties.district) || textOf(properties.locality);
+  const town = [textOf(properties.postcode), textOf(properties.city)].filter(Boolean).join(' ');
+  if (!town && !where) return null;
+  return [where, town].filter(Boolean).join(', ');
 }
 
 /** GeoJSON gives [longitude, latitude]: the other way round from how people say it. */

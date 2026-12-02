@@ -68,6 +68,11 @@ export type Place = {
   id: string;
   name: string;
   point: Point;
+  /**
+   * Street and number, postcode and city, e.g. "Kuusilahdenkuja 1, 00340 Helsinki": what
+   * tells two Places of one name apart. Null for seeded Places until someone edits them.
+   */
+  address: string | null;
   description: string | null;
   attributes: PlaceAttributes;
   /** Newest first. */
@@ -117,7 +122,7 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
   const { data, error } = await client
     .from('places')
     .select(
-      'id, name, latitude, longitude, description, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop, past_meetups (date, instagram_url)',
+      'id, name, latitude, longitude, address, description, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop, past_meetups (date, instagram_url)',
     )
     .eq('id', id)
     .order('date', { referencedTable: 'past_meetups', ascending: false })
@@ -128,6 +133,7 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
     id: data.id,
     name: data.name,
     point: { latitude: data.latitude, longitude: data.longitude },
+    address: data.address,
     description: data.description,
     attributes: {
       indoorOutdoor: data.indoor_outdoor,
@@ -199,15 +205,23 @@ function checkedName(name: string): string {
   return tidy;
 }
 
+/** An address as it is stored: tidied like a name. Every Place added or edited in the app has one. */
+function checkedAddress(address: string): string {
+  const tidy = tidyName(address);
+  if (tidy === '') throw new InvalidPlace('A Place needs an address.');
+  return tidy;
+}
+
 function checkPoint(latitude: number, longitude: number) {
   if (!isNumberBetween(latitude, -90, 90) || !isNumberBetween(longitude, -180, 180)) {
     throw new InvalidPlace('Pick the point on the map.');
   }
 }
 
-/** A new Place: a name and a point; everything else may stay "not known yet". */
+/** A new Place: a name, an address and a point; everything else may stay "not known yet". */
 export type NewPlace = {
   name: string;
+  address: string;
   latitude: number;
   longitude: number;
 };
@@ -218,10 +232,11 @@ export async function addPlace(
   place: NewPlace,
 ): Promise<{ placeId: string; outcome: WriteOutcome }> {
   const name = checkedName(place.name);
+  const address = checkedAddress(place.address);
   checkPoint(place.latitude, place.longitude);
   const { data, error } = await client
     .from('places')
-    .insert({ name, latitude: place.latitude, longitude: place.longitude, status: 'approved' })
+    .insert({ name, address, latitude: place.latitude, longitude: place.longitude, status: 'approved' })
     .select('id')
     .single();
   if (error) throw refusedOr(error, 'add a Place');
@@ -234,6 +249,8 @@ export async function addPlace(
  */
 export type PlaceChange = Partial<PlaceAttributes> & {
   name?: string;
+  /** A Place's address can be changed, not taken away. */
+  address?: string;
   latitude?: number;
   longitude?: number;
   description?: string | null;
@@ -242,6 +259,8 @@ export type PlaceChange = Partial<PlaceAttributes> & {
 /** The fields of a Place that its edit form shows. */
 export type PlaceFormValues = {
   name: string;
+  /** Null for a Place that has none yet (seeded Places). */
+  address: string | null;
   description: string | null;
   latitude: number;
   longitude: number;
@@ -255,6 +274,8 @@ export type PlaceFormValues = {
 export function changesFrom(openedWith: PlaceFormValues, submitted: PlaceFormValues): PlaceChange {
   const change: PlaceChange = {};
   if (tidyName(submitted.name) !== tidyName(openedWith.name)) change.name = submitted.name;
+  // An emptied address is sent too (so it is refused), unless there was none to begin with.
+  if (tidyName(submitted.address ?? '') !== tidyName(openedWith.address ?? '')) change.address = submitted.address ?? '';
   if (tidyDescription(submitted.description) !== tidyDescription(openedWith.description)) {
     change.description = submitted.description;
   }
@@ -303,6 +324,7 @@ function placeColumns(change: PlaceChange): Record<string, unknown> {
   }
   const columns = {
     name: change.name === undefined ? undefined : checkedName(change.name),
+    address: change.address === undefined ? undefined : checkedAddress(change.address),
     latitude: change.latitude,
     longitude: change.longitude,
     description: change.description === undefined ? undefined : tidyDescription(change.description),

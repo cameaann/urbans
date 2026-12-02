@@ -179,6 +179,8 @@ export function PlaceCard({
             </Link>
           )}
         </div>
+        {/* Right under the name: what tells two Places of one name apart. */}
+        {place.address && <address className="place-address">{place.address}</address>}
         <div className="place-kind">
           <p>{kindAndSeasonText(place.attributes)}</p>
           {setAttribute && (
