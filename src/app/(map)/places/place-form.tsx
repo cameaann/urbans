@@ -89,7 +89,7 @@ export function PlaceForm({
         {addressHint(address.status)}
       </p>
       <div className="form-actions">
-        <button type="submit" disabled={pending}>
+        <button type="submit" disabled={pending || address.checking}>
           {pending ? 'Saving…' : 'Add the Place'}
         </button>
       </div>

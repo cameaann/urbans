@@ -13,8 +13,8 @@ import { PlaceFormError } from '../../place-form';
 /**
  * Editing a Place, laid out like its card so it is clear what changes where: the image
  * slot, the name, the address, indoor or outdoor, the description, and the same four tiles,
- * each with Yes, No and "not known yet". The marker on the map follows the address, and
- * the address follows the marker.
+ * each with Yes, No and "not known yet". The map cannot move the Place here: a stray click must
+ * not change it. Its point moves only to the address typed, once that is found on the map.
  */
 export function EditPlaceForm({
   place,
@@ -96,7 +96,7 @@ export function EditPlaceForm({
         ))}
       </ul>
 
-      {/* The point goes with the form; the marker is moved on the map or by the address. */}
+      {/* The point goes with the form; here it moves only with the address typed. */}
       <PointFields initial={place.point} editing />
 
       <div className="form-actions">
@@ -104,7 +104,7 @@ export function EditPlaceForm({
         <Link href={cancelHref} className="secondary-button">
           Cancel
         </Link>
-        <button type="submit" disabled={pending}>
+        <button type="submit" disabled={pending || address.checking}>
           {pending ? 'Saving…' : 'Save'}
         </button>
       </div>

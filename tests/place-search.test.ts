@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { addressAt, searchTheMap } from '@/lib/place-search';
+import { addressAt, pointOfAddress, searchTheMap } from '@/lib/place-search';
 
 /** A search service answering with these features, recording what it was asked. */
 function serviceAnswering(features: unknown[]) {
@@ -121,5 +121,54 @@ describe('finding the address at a point on the map', () => {
     const { fetchImpl } = serviceAnswering([]);
 
     expect(await addressAt({ latitude: 60.1, longitude: 24.9 }, { fetchImpl })).toBeNull();
+  });
+});
+
+describe('finding the point of an address typed', () => {
+  const kiasma = {
+    type: 'Feature',
+    properties: { osm_type: 'W', osm_id: 10, name: 'Kiasma', street: 'Mannerheiminaukio', housenumber: '2', postcode: '00100', city: 'Helsinki' },
+    geometry: { type: 'Point', coordinates: [24.9367, 60.1720] },
+  };
+  const helsinki = {
+    type: 'Feature',
+    properties: { osm_type: 'R', osm_id: 20, name: 'Helsinki', type: 'city', city: 'Helsinki' },
+    geometry: { type: 'Point', coordinates: [24.9384, 60.1699] },
+  };
+  const simonkatu = {
+    type: 'Feature',
+    properties: { osm_type: 'W', osm_id: 30, name: 'Simonkatu', type: 'street', postcode: '00100', city: 'Helsinki' },
+    geometry: { type: 'Point', coordinates: [24.935, 60.1690] },
+  };
+
+  it('gives the point of a result with the same street and house number', async () => {
+    const { fetchImpl } = serviceAnswering([helsinki, kiasma]);
+
+    expect(await pointOfAddress('Mannerheiminaukio 2, 00100 Helsinki', { fetchImpl })).toEqual({ latitude: 60.172, longitude: 24.9367 });
+  });
+
+  it('gives no point for text that is not an address, such as a city or half a word', async () => {
+    const { fetchImpl } = serviceAnswering([helsinki]);
+
+    expect(await pointOfAddress('Helsinki', { fetchImpl })).toBeNull();
+    expect(await pointOfAddress('Manner', { fetchImpl: serviceAnswering([kiasma]).fetchImpl })).toBeNull();
+  });
+
+  it('gives no point when the house number typed is not the one found', async () => {
+    const { fetchImpl } = serviceAnswering([kiasma]);
+
+    expect(await pointOfAddress('Mannerheiminaukio 14, Helsinki', { fetchImpl })).toBeNull();
+  });
+
+  it('gives the point of a street when only the street is typed', async () => {
+    const { fetchImpl } = serviceAnswering([simonkatu]);
+
+    expect(await pointOfAddress('Simonkatu, Helsinki', { fetchImpl })).toEqual({ latitude: 60.169, longitude: 24.935 });
+  });
+
+  it('finds no address at a point with nothing but a city around, such as out on the water', async () => {
+    const { fetchImpl } = serviceAnswering([helsinki]);
+
+    expect(await addressAt({ latitude: 60.15, longitude: 24.9 }, { fetchImpl })).toBeNull();
   });
 });

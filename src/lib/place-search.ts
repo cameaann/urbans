@@ -58,6 +58,43 @@ export async function searchTheMap(
 ): Promise<MapSuggestion[]> {
   const text = query.trim();
   if (text.length < MIN_SEARCH_LENGTH) return [];
+  return suggestionsFrom({ features: await askTheSearch(text, { fetchImpl, signal }) }).slice(0, MAX_SUGGESTIONS);
+}
+
+/**
+ * The point of an address typed, e.g. "Mannerheiminaukio 2, 00100 Helsinki": only for a
+ * place found on that street, and with that house number when one is typed. Anything
+ * looser (a city, half a word, another number) gives null, so a Place is never moved to
+ * whatever the search happens to rank first.
+ */
+export async function pointOfAddress(
+  address: string,
+  { fetchImpl = fetch, signal }: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
+): Promise<Point | null> {
+  const typed = address.normalize('NFC').trim().toLowerCase();
+  if (typed.length < MIN_SEARCH_LENGTH) return null;
+  // A house number: digits, perhaps with a letter ("2", "14 b"); a five-digit postcode is not one.
+  const number = /(?:^|[\s,])(\d{1,4}\s?[a-z]?)(?=$|[\s,])/.exec(typed)?.[1].replace(/\s/g, '');
+  for (const feature of await askTheSearch(address.trim(), { fetchImpl, signal })) {
+    const properties = feature.properties ?? {};
+    const street = (textOf(properties.street) || (textOf(properties.type) === 'street' ? textOf(properties.name) : '')).toLowerCase();
+    if (!street || !typed.includes(street)) continue;
+    if (number) {
+      // "c 43" on Suomenlinna is typed "C 43" or just "43".
+      const found = textOf(properties.housenumber).toLowerCase().replace(/\s/g, '');
+      if (!found || !(found === number || found.endsWith(number))) continue;
+    }
+    const point = pointOf(feature.geometry?.coordinates);
+    if (point) return point;
+  }
+  return null;
+}
+
+/** The search service's answers for `text` around Helsinki, best first. */
+async function askTheSearch(
+  text: string,
+  { fetchImpl, signal }: { fetchImpl: typeof fetch; signal?: AbortSignal },
+): Promise<PhotonFeature[]> {
   const url = new URL(SEARCH_URL);
   url.searchParams.set('q', text);
   url.searchParams.set('lang', 'en');
@@ -69,7 +106,8 @@ export async function searchTheMap(
   url.searchParams.set('lon', String(HELSINKI_CENTRE.longitude));
   const response = await fetchImpl(url, { signal });
   if (!response.ok) throw new Error(`The map search answered ${response.status}.`);
-  return suggestionsFrom(await response.json()).slice(0, MAX_SUGGESTIONS);
+  const features = ((await response.json()) as { features?: unknown })?.features;
+  return Array.isArray(features) ? (features as PhotonFeature[]) : [];
 }
 
 type PhotonFeature = {
@@ -99,15 +137,16 @@ function suggestionsFrom(answer: unknown): MapSuggestion[] {
  * An address as people in Finland write it: street and number, then postcode and city,
  * e.g. "Kuusilahdenkuja 1, 00340 Helsinki". A place that is itself a street (steps, a
  * square) gives its name as the street; one with no street (a park) gives its district.
- * Null when not even a city is known.
+ * Null when nothing nearer than a city is known.
  */
 function addressOf(properties: Record<string, unknown>): string | null {
   const street = textOf(properties.street) || (textOf(properties.type) === 'street' ? textOf(properties.name) : '');
   const where = street
     ? [street, textOf(properties.housenumber)].filter(Boolean).join(' ')
     : textOf(properties.district) || textOf(properties.locality);
+  // A city alone ("Helsinki", say, for a point out on the water) does not say where a Place is.
+  if (!where) return null;
   const town = [textOf(properties.postcode), textOf(properties.city)].filter(Boolean).join(' ');
-  if (!town && !where) return null;
   return [where, town].filter(Boolean).join(', ');
 }
 
