@@ -9,6 +9,7 @@ afterEach(cleanup);
 const steps: Place = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Helsinki Cathedral steps',
+  status: 'approved',
   point: { latitude: 60.1704, longitude: 24.9522 },
   address: 'Unioninkatu 29, 00170 Helsinki',
   description: 'Wide steps above Senate Square.',

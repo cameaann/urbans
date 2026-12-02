@@ -11,6 +11,7 @@ const JULY = new Date('2026-07-15T12:00:00Z');
 const nothingKnown: Place = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Hakaniemi Market Hall',
+  status: 'approved',
   point: { latitude: 60.1795, longitude: 24.951 },
   address: null,
   description: null,
@@ -118,6 +119,15 @@ describe('Place card', () => {
       render(<PlaceCard place={nothingKnown} today={JANUARY} />);
       expect(screen.queryByText(NOTE)).toBeNull();
     });
+  });
+
+  it('marks a pending Place "waiting for approval", and an approved one not', () => {
+    render(<PlaceCard place={{ ...nothingKnown, status: 'pending' }} today={JULY} />);
+    expect(screen.getByText('Waiting for approval')).toBeTruthy();
+    cleanup();
+
+    render(<PlaceCard place={nothingKnown} today={JULY} />);
+    expect(screen.queryByText('Waiting for approval')).toBeNull();
   });
 
   it('shows the description when there is one', () => {

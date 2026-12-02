@@ -85,6 +85,7 @@ describe('Place library, as an anonymous reader', () => {
     expect(place).toEqual({
       id,
       name: 'Test: Kaivopuisto shore',
+      status: 'approved',
       point: { latitude: 60.1565, longitude: 24.955 },
       // Arranged without one, as seeded Places are.
       address: null,

@@ -258,22 +258,6 @@ describe('an Organizer edits a Place', () => {
   });
 });
 
-describe('a Participant, before submissions exist (#9)', () => {
-  it('cannot add an approved Place directly', async () => {
-    await expect(
-      addPlace(await participantClient(), { name: 'Test: by a Participant', latitude: 60.17, longitude: 24.94, address: 'Testikatu 1, 00100 Helsinki' }),
-    ).rejects.toThrow(WriteRefused);
-  });
-
-  it('cannot edit an approved Place directly, and the Place stays as it was', async () => {
-    const id = await arrangeKnownPlace();
-
-    await expect(updatePlace(await participantClient(), id, { seating: true })).rejects.toThrow(WriteRefused);
-
-    expect((await getPlace(anonymousClient(), id))?.attributes.seating).toBe(false);
-  });
-});
-
 describe('writing without login', () => {
   it('is refused when adding a Place, and nothing is added', async () => {
     const name = `Test: anonymous ${crypto.randomUUID()}`;

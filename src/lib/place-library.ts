@@ -19,6 +19,8 @@ export async function listPlacesForMap(client: SupabaseClient): Promise<MapPlace
   const { data, error } = await client
     .from('places')
     .select('id, name, latitude, longitude')
+    // The map is public: a pending Place stays off it even for a client that may read one.
+    .eq('status', 'approved')
     .order('name');
   if (error) throw error;
   return data;
@@ -64,9 +66,16 @@ export type PastMeetup = {
 /** A point on the map. */
 export type Point = { latitude: number; longitude: number };
 
+/**
+ * Approved: public. Pending: a Participant's new Place, a submission that only its author and
+ * Organizers see until an Organizer approves it (ADR-0009).
+ */
+export type PlaceStatus = 'approved' | 'pending';
+
 export type Place = {
   id: string;
   name: string;
+  status: PlaceStatus;
   point: Point;
   /**
    * Street and number, postcode and city, e.g. "Kuusilahdenkuja 1, 00340 Helsinki": what
@@ -92,7 +101,12 @@ export type PlacePastMeetupHistory = {
  * then the longest ago. Places with the same last date keep name order.
  */
 export async function listPlacesNotVisitedForAWhile(client: SupabaseClient): Promise<PlacePastMeetupHistory[]> {
-  const { data, error } = await client.from('places').select('id, name, past_meetups (date)').order('name');
+  // The club meets only at approved Places, so a pending one is no choice for the next meetup.
+  const { data, error } = await client
+    .from('places')
+    .select('id, name, past_meetups (date)')
+    .eq('status', 'approved')
+    .order('name');
   if (error) throw error;
   const places = data.map((place) => ({
     id: place.id,
@@ -122,7 +136,7 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
   const { data, error } = await client
     .from('places')
     .select(
-      'id, name, latitude, longitude, address, description, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop, past_meetups (date, instagram_url)',
+      'id, name, status, latitude, longitude, address, description, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop, past_meetups (date, instagram_url)',
     )
     .eq('id', id)
     .order('date', { referencedTable: 'past_meetups', ascending: false })
@@ -132,6 +146,7 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
   return {
     id: data.id,
     name: data.name,
+    status: data.status,
     point: { latitude: data.latitude, longitude: data.longitude },
     address: data.address,
     description: data.description,
@@ -226,7 +241,11 @@ export type NewPlace = {
   longitude: number;
 };
 
-/** Adds a Place. A second copy of a Place on the map is refused with DuplicatePlace (ADR-0013). */
+/**
+ * Adds a Place: approved at once for an Organizer, a pending Place (a submission) for a
+ * Participant (ADR-0009). A second copy of a Place on the map is refused with DuplicatePlace
+ * (ADR-0013).
+ */
 export async function addPlace(
   client: SupabaseClient,
   place: NewPlace,
@@ -234,13 +253,23 @@ export async function addPlace(
   const name = checkedName(place.name);
   const address = checkedAddress(place.address);
   checkPoint(place.latitude, place.longitude);
+  // Asking only picks the status to send: row-level security lets a Participant insert
+  // nothing but a pending Place, whatever is sent.
+  const { data: isOrganizer, error: roleError } = await client.rpc('is_organizer');
+  if (roleError) throw roleError;
+  const status: PlaceStatus = isOrganizer ? 'approved' : 'pending';
   const { data, error } = await client
     .from('places')
-    .insert({ name, address, latitude: place.latitude, longitude: place.longitude, status: 'approved' })
-    .select('id')
+    .insert({ name, address, latitude: place.latitude, longitude: place.longitude, status })
+    .select('id, status')
     .single();
   if (error) throw refusedOr(error, 'add a Place');
-  return { placeId: data.id, outcome: 'applied' };
+  return { placeId: data.id, outcome: outcomeOf(data.status) };
+}
+
+/** An approved Place was written directly; a pending one is still a submission. */
+function outcomeOf(status: PlaceStatus): WriteOutcome {
+  return status === 'approved' ? 'applied' : 'submitted';
 }
 
 /**
@@ -308,12 +337,89 @@ export async function updatePlace(
     .from('places')
     .update(columns)
     .eq('id', placeId)
-    .select('id');
+    .select('status');
   if (error) throw refusedOr(error, 'change this Place');
   // Row-level security skips rows a person may not update rather than raising an error,
   // so a change that touched nothing was refused (or there is no such Place).
   if (data.length === 0) throw new WriteRefused('change this Place');
-  return { outcome: 'applied' };
+  // An author's change to their pending Place is still a submission.
+  return { outcome: outcomeOf(data[0].status) };
+}
+
+/**
+ * Something a Participant added that waits for an Organizer (ADR-0009). For now only a new
+ * Place (a pending Place); pending edits and images join this list with their own tickets.
+ */
+export type Submission = {
+  kind: 'new-place';
+  placeId: string;
+  name: string;
+  address: string | null;
+  /** The day it was submitted, in Helsinki. */
+  submittedOn: CalendarDate;
+};
+
+/** Which submission to approve or reject. */
+export type SubmissionRef = Pick<Submission, 'kind' | 'placeId'>;
+
+/**
+ * The submissions waiting for approval, oldest first: all of them for an Organizer, one's own
+ * for a Participant, none for a reader with no login. Row-level security decides which.
+ */
+export async function listSubmissions(client: SupabaseClient): Promise<Submission[]> {
+  const { data, error } = await client
+    .from('places')
+    .select('id, name, address, created_at')
+    .eq('status', 'pending')
+    .order('created_at')
+    .order('id');
+  if (error) throw error;
+  return data.map((place) => ({
+    kind: 'new-place',
+    placeId: place.id,
+    name: place.name,
+    address: place.address,
+    submittedOn: helsinkiCalendarDate(new Date(place.created_at)),
+  }));
+}
+
+/** The submission no longer waits: another Organizer has approved or rejected it already. */
+export class SubmissionGone extends Error {
+  constructor(options?: ErrorOptions) {
+    super('This submission is no longer waiting for approval.', options);
+    this.name = 'SubmissionGone';
+  }
+}
+
+// Postgres "no_data_found": the approve and reject functions found nothing waiting.
+const NO_DATA_FOUND = 'P0002';
+
+/** How the database approves or rejects a pending Place, and what a refusal is called. */
+const SUBMISSION_DECISIONS = {
+  approve: { databaseFunction: 'approve_place', refused: 'approve submissions' },
+  reject: { databaseFunction: 'reject_place', refused: 'reject submissions' },
+} as const;
+
+async function decideSubmission(client: SupabaseClient, decision: keyof typeof SUBMISSION_DECISIONS, placeId: string) {
+  const { databaseFunction, refused } = SUBMISSION_DECISIONS[decision];
+  const { error } = await client.rpc(databaseFunction, { place_id: placeId });
+  if (!error) return;
+  if (error.code === NO_DATA_FOUND) throw new SubmissionGone({ cause: error });
+  throw refusedOr(error, refused);
+}
+
+/**
+ * Approves a submission: a pending Place becomes public. Organizers only (WriteRefused for
+ * anyone else); any Organizer may approve any submission. A Place that would be a second copy
+ * of one on the map is refused with DuplicatePlace (ADR-0013).
+ */
+export async function approveSubmission(client: SupabaseClient, submission: SubmissionRef): Promise<void> {
+  await decideSubmission(client, 'approve', submission.placeId);
+}
+
+/** Rejects a submission: a pending Place is deleted. Organizers only, as approveSubmission. */
+export async function rejectSubmission(client: SupabaseClient, submission: SubmissionRef): Promise<void> {
+  await decideSubmission(client, 'reject', submission.placeId);
 }
 
 /** A description as it is stored: no spaces around it, and none at all rather than an empty one. */

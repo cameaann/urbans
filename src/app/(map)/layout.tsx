@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { listPlacesForMap } from '@/lib/place-library';
 import { readerClient } from '@/lib/supabase-server';
 import { Account } from './account';
-import { canWritePlaces, currentPerson } from './current-person';
+import { canAddPlaces, currentPerson } from './current-person';
 import { PlacesMap } from './places-map';
 import { PointPickerProvider } from './point-picker';
 
@@ -28,13 +28,19 @@ export default async function MapLayout({ children }: { children: ReactNode }) {
             ))}
           </ul>
         </nav>
-        <PlacesMap places={places} canAddPlaces={canWritePlaces(person)} />
+        <PlacesMap places={places} canAddPlaces={canAddPlaces(person)} />
         <div className="map-controls">
           <Account person={person} />
-          {canWritePlaces(person) && (
-            <Link href="/places/new" className="map-button">
-              Add a Place
-            </Link>
+          {canAddPlaces(person) && (
+            <>
+              <Link href="/places/new" className="map-button">
+                Add a Place
+              </Link>
+              {/* All submissions for an Organizer to handle; a Participant's own, waiting. */}
+              <Link href="/submissions" className="map-button">
+                Submissions
+              </Link>
+            </>
           )}
         </div>
         {children}

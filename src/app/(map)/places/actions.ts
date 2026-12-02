@@ -6,7 +6,19 @@ import { redirect } from 'next/navigation';
 import { loginPath } from '@/lib/login';
 import { signedInPerson } from '@/lib/people';
 import { attributeChangeFromForm, attributesFromForm } from '@/components/place-card';
-import { addPlace, changesFrom, DuplicatePlace, InvalidPlace, updatePlace, WriteRefused, type PlaceAttributes, type PlaceFormValues } from '@/lib/place-library';
+import {
+  addPlace,
+  approveSubmission,
+  changesFrom,
+  DuplicatePlace,
+  InvalidPlace,
+  rejectSubmission,
+  SubmissionGone,
+  updatePlace,
+  WriteRefused,
+  type PlaceAttributes,
+  type PlaceFormValues,
+} from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../current-person';
 
@@ -104,6 +116,37 @@ export async function editPlaceAction(
   // A new name or point changes the map in the layout too.
   revalidatePath('/', 'layout');
   redirect(`/places/${placeId}`);
+}
+
+/**
+ * The `notice` the submissions page is opened with after an approval or rejection that did not
+ * go through. Fixed words in the URL, never the text itself, as NOT_SAVED_NOTICE.
+ */
+export type SubmissionNotice = 'already-on-map' | 'not-allowed';
+
+/** Approves or rejects a submission from the submissions list, then shows the list again. */
+async function handleSubmissionAction(handle: typeof approveSubmission, placeId: string): Promise<void> {
+  const client = await signedInClient('/submissions');
+  let notice: SubmissionNotice | null = null;
+  try {
+    await handle(client, { kind: 'new-place', placeId });
+  } catch (error) {
+    if (error instanceof DuplicatePlace) notice = 'already-on-map';
+    else if (error instanceof WriteRefused) notice = 'not-allowed';
+    // Another Organizer got there first: the list, shown again, no longer has it.
+    else if (!(error instanceof SubmissionGone)) throw error;
+  }
+  // An approved Place joins the map in the layout.
+  revalidatePath('/', 'layout');
+  redirect(notice ? `/submissions?notice=${notice}` : '/submissions');
+}
+
+export async function approveSubmissionAction(placeId: string): Promise<void> {
+  await handleSubmissionAction(approveSubmission, placeId);
+}
+
+export async function rejectSubmissionAction(placeId: string): Promise<void> {
+  await handleSubmissionAction(rejectSubmission, placeId);
 }
 
 /** Sets one attribute of a Place from its card, leaving the others as they are. */

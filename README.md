@@ -13,7 +13,8 @@ The map of places is the core. The people it is built for first are the
 writing an announcement, and not losing newcomers.
 
 > Status: first version in progress — approved Places on a map, each with its
-> own page; login. See [`CONTEXT.md`](CONTEXT.md) for the domain and
+> own page; login; Participants submit new Places, and Organizers approve or
+> reject them. See [`CONTEXT.md`](CONTEXT.md) for the domain and
 > [`docs/adr/`](docs/adr/) for the decisions and what was rejected.
 
 ## Running locally

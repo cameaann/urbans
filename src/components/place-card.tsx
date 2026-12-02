@@ -232,6 +232,8 @@ export function PlaceCard({
           </span>
           <span>No image yet</span>
         </div>
+        {/* Only its author and Organizers can see a pending Place; the mark tells them it is not public yet. */}
+        {place.status === 'pending' && <p className="waiting-mark">Waiting for approval</p>}
         <div className="place-title">
           <h1>{place.name}</h1>
           {editHref && (

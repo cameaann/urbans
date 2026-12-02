@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
 import { newPlacePath, pointFromLink } from '@/lib/point-link';
-import { canWritePlaces, currentPerson, NOT_ALLOWED_TO_WRITE } from '../../current-person';
+import { currentPerson } from '../../current-person';
 import { addPlaceAction } from '../actions';
 import { PlaceForm } from '../place-form';
 
@@ -21,11 +21,10 @@ export default async function NewPlacePage({ searchParams }: Props) {
     <main className="panel">
       <PanelClose />
       <h1 className="panel-heading">Add a Place</h1>
-      {canWritePlaces(person) ? (
-        <PlaceForm action={addPlaceAction} initial={{ point }} />
-      ) : (
-        <p className="card-block panel-note">{NOT_ALLOWED_TO_WRITE}</p>
+      {person.role !== 'organizer' && (
+        <p className="panel-note">Others will see it on the map once an Organizer approves it.</p>
       )}
+      <PlaceForm action={addPlaceAction} initial={{ point }} />
     </main>
   );
 }

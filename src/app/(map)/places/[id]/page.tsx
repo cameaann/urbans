@@ -1,20 +1,21 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PanelClose } from '@/components/panel-close';
 import { PlaceCard } from '@/components/place-card';
 import { getPlace } from '@/lib/place-library';
-import { readerClient } from '@/lib/supabase-server';
-import { canWritePlaces, currentPerson, NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../../current-person';
+import { sessionClient } from '@/lib/supabase-server';
+import { canEditPlace, currentPerson, NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../../current-person';
 import { setPlaceAttributeAction } from '../actions';
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ notice?: string }> };
 
 export default async function PlacePage({ params, searchParams }: Props) {
   const [{ id }, { notice }] = await Promise.all([params, searchParams]);
-  // The Place is read as a reader: the page shows the same to everyone. Who is signed in
-  // decides only which controls it has.
-  const [place, person] = await Promise.all([getPlace(readerClient(), id), currentPerson()]);
+  // The Place is read as the signed-in person: an approved Place is the same for everyone,
+  // and a pending one is found only by its author and Organizers (ADR-0009).
+  const [place, person] = await Promise.all([getPlace(await sessionClient(), id), currentPerson()]);
   if (!place) notFound();
-  const canEdit = canWritePlaces(person);
+  const canEdit = canEditPlace(person, place);
 
   return (
     <main className="panel">
@@ -30,6 +31,11 @@ export default async function PlacePage({ params, searchParams }: Props) {
         setAttribute={canEdit ? setPlaceAttributeAction.bind(null, place.id) : undefined}
         editHref={canEdit ? `/places/${place.id}/edit` : undefined}
       />
+      {place.status === 'pending' && person?.role === 'organizer' && (
+        <p className="panel-note">
+          <Link href="/submissions">Approve or reject it in Submissions</Link>
+        </p>
+      )}
     </main>
   );
 }
