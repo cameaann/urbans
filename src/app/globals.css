@@ -1,6 +1,8 @@
 :root {
   --ink: #121614;
   --muted: #7c857f;
+  /* Waiting for approval: pending Places on the map and the count of submissions. */
+  --pending: #b45309;
 }
 
 * {
@@ -458,6 +460,57 @@ body {
 
 .map-button {
   font-weight: 500;
+}
+
+/* How many submissions wait for an Organizer: a small number up and to the right, as a power. */
+.count-badge {
+  align-self: flex-start;
+  min-width: 18px;
+  margin: -4px -8px 0 -4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--pending);
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* A link that leads to the next step, drawn as the main button so it is seen at once. */
+.primary-button {
+  display: block;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: white;
+  font-weight: 500;
+  text-align: center;
+  text-decoration: none;
+}
+
+.primary-button:hover {
+  background: #2c3430;
+}
+
+.panel-action {
+  margin: 10px 6px 0;
+}
+
+/* A pending Place on the map: another colour and a clock, seen only by its author and Organizers. */
+.pending-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: var(--pending);
+  color: white;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.pending-marker.open {
+  outline: 3px solid #b4383a;
 }
 
 /* While a point is being picked, the map is a surface to click on. */

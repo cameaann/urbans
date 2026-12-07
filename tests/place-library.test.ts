@@ -47,7 +47,7 @@ describe('Place library, as an anonymous reader', () => {
 
     const places = await listPlacesForMap(anonymousClient());
 
-    expect(places).toContainEqual({ id, name: 'Test: Kaivopuisto hill', latitude: 60.157, longitude: 24.956 });
+    expect(places).toContainEqual({ id, name: 'Test: Kaivopuisto hill', latitude: 60.157, longitude: 24.956, status: 'approved' });
   });
 
   it('does not list a pending Place on the map', async () => {
@@ -166,7 +166,7 @@ describe('Place library, as a signed-in person', () => {
     await arrangePastMeetups([{ place_id: id, date: '2026-06-14' }]);
     const client = await signIn();
 
-    expect(await listPlacesForMap(client)).toContainEqual({ id, name: 'Test: Hietaniemi beach', latitude: 60.172, longitude: 24.91 });
+    expect(await listPlacesForMap(client)).toContainEqual({ id, name: 'Test: Hietaniemi beach', latitude: 60.172, longitude: 24.91, status: 'approved' });
     expect(await getPlace(client, id)).toMatchObject({ id, pastMeetups: [{ date: '2026-06-14', instagramUrl: null }] });
   });
 });

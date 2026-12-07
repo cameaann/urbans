@@ -31,6 +31,7 @@ describe('an Organizer adds a Place', () => {
       name: 'Test: Tervasaari',
       latitude: 60.1745,
       longitude: 24.9655,
+      status: 'approved',
     });
   });
 
@@ -195,6 +196,7 @@ describe('an Organizer edits a Place', () => {
       name: 'Test: Oodi library',
       latitude: 60.1738,
       longitude: 24.9381,
+      status: 'approved',
     });
   });
 

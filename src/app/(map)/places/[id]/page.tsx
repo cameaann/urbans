@@ -32,9 +32,9 @@ export default async function PlacePage({ params, searchParams }: Props) {
         editHref={canEdit ? `/places/${place.id}/edit` : undefined}
       />
       {place.status === 'pending' && person?.role === 'organizer' && (
-        <p className="panel-note">
-          <Link href="/submissions">Approve or reject it in Submissions</Link>
-        </p>
+        <Link href="/submissions" className="primary-button panel-action">
+          Approve or reject in Submissions
+        </Link>
       )}
     </main>
   );

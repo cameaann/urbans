@@ -63,6 +63,21 @@ const DOUBLE_CLICK_MS = 300;
 // images break in bundlers. Its tip, at the bottom centre, is the point.
 const PICKED_ICON = L.divIcon({ className: 'picked-point', html: '<span></span>', iconSize: [28, PIN_HEIGHT], iconAnchor: [14, PIN_HEIGHT] });
 
+// A pending Place: a round marker of its own colour with a clock (globals.css), so its author
+// and Organizers see at once that it waits for approval. Fixed markup, no Place data in it.
+const CLOCK_SVG =
+  '<svg viewBox="0 0 24 24" width="60%" height="60%" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+
+function pendingIcon(open: boolean): L.DivIcon {
+  const size = open ? 34 : 26;
+  return L.divIcon({
+    className: open ? 'pending-marker open' : 'pending-marker',
+    html: CLOCK_SVG,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  });
+}
+
 /** How much of the map's bottom and right edges the open panel covers, in pixels. */
 function uncoveredPadding(): L.PointTuple {
   const panel = document.querySelector('.panel')?.getBoundingClientRect();
@@ -106,12 +121,20 @@ export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[
       // Leaflet inserts string tooltip content as HTML; a text-only element keeps
       // a Place name from ever being read as markup.
       const label = document.createElement('span');
-      label.textContent = place.name;
+      label.textContent = place.status === 'pending' ? `${place.name} (waiting for approval)` : place.name;
+      const open = place.id === openId;
       // While a point is being picked, the map hears a click on a marker too, so the point
       // goes there. Otherwise the click only opens the Place: it must not also drop a pin.
-      const style = { ...(place.id === openId ? OPEN_MARKER : MARKER), bubblingMouseEvents: picking };
-      // Circle markers need no image files, which bundlers tend to break.
-      L.circleMarker([place.latitude, place.longitude], style)
+      // Circle markers and CSS-drawn icons need no image files, which bundlers tend to break.
+      const marker =
+        place.status === 'pending'
+          ? L.marker([place.latitude, place.longitude], {
+              icon: pendingIcon(open),
+              keyboard: false,
+              bubblingMouseEvents: picking,
+            })
+          : L.circleMarker([place.latitude, place.longitude], { ...(open ? OPEN_MARKER : MARKER), bubblingMouseEvents: picking });
+      marker
         .bindTooltip(label)
         // While a point is being picked, a click on a marker picks the point instead of leaving the form.
         .on('click', () => {

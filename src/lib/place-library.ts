@@ -13,14 +13,18 @@ export type MapPlace = {
   name: string;
   latitude: number;
   longitude: number;
+  /** A pending Place is on the map only for its author and Organizers, drawn apart. */
+  status: PlaceStatus;
 };
 
+/**
+ * The Places on the map for this client: approved ones for everyone, and the pending ones
+ * row-level security lets it read (its own for a Participant, all for an Organizer).
+ */
 export async function listPlacesForMap(client: SupabaseClient): Promise<MapPlace[]> {
   const { data, error } = await client
     .from('places')
-    .select('id, name, latitude, longitude')
-    // The map is public: a pending Place stays off it even for a client that may read one.
-    .eq('status', 'approved')
+    .select('id, name, latitude, longitude, status')
     .order('name');
   if (error) throw error;
   return data;

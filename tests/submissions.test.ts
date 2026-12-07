@@ -47,6 +47,14 @@ describe('a Participant adds a Place', () => {
     }
   });
 
+  it('shows it on the map to its author and to Organizers, marked as waiting', async () => {
+    const { author, placeId, name } = await submitPlace();
+
+    for (const reader of [author, await organizerClient()]) {
+      expect(await listPlacesForMap(reader)).toContainEqual({ id: placeId, name, latitude: 60.19, longitude: 24.96, status: 'pending' });
+    }
+  });
+
   it('shows it to Organizers, on its page and in their list of submissions', async () => {
     const { placeId, name } = await submitPlace();
     const organizer = await organizerClient();
@@ -174,7 +182,7 @@ describe('an Organizer handles a submitted Place', () => {
 
     await approveSubmission(second, { kind: 'new-place', placeId });
 
-    expect(await listPlacesForMap(anonymousClient())).toContainEqual({ id: placeId, name, latitude: 60.19, longitude: 24.96 });
+    expect(await listPlacesForMap(anonymousClient())).toContainEqual({ id: placeId, name, latitude: 60.19, longitude: 24.96, status: 'approved' });
     expect(await getPlace(anonymousClient(), placeId)).toMatchObject({ status: 'approved' });
     expect((await listSubmissions(first)).map((s) => s.placeId)).not.toContain(placeId);
   });
