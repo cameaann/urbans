@@ -143,6 +143,24 @@ describe('a Participant cannot write approved data (row-level security)', () => 
 });
 
 describe('an Organizer handles a submitted Place', () => {
+  it('fixes a mistake in it before approving: it stays pending and hidden, and the fixed Place is what joins the map', async () => {
+    const { author, placeId } = await submitPlace();
+    const organizer = await organizerClient();
+
+    const result = await updatePlace(organizer, placeId, { name: 'Test: fixed by an Organizer', seating: false });
+
+    expect(result.outcome).toBe('submitted');
+    expect(await getPlace(author, placeId)).toMatchObject({ name: 'Test: fixed by an Organizer', status: 'pending' });
+    expect(await getPlace(anonymousClient(), placeId)).toBeNull();
+
+    await approveSubmission(organizer, { kind: 'new-place', placeId });
+
+    expect(await getPlace(anonymousClient(), placeId)).toMatchObject({
+      name: 'Test: fixed by an Organizer',
+      attributes: { seating: false },
+    });
+  });
+
   it('approves it: the Place is on the public map and leaves the list', async () => {
     const { placeId, name } = await submitPlace();
     // One Organizer looks at the list and leaves it; another, who never saw it, approves.

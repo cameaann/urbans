@@ -34,14 +34,7 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
         />
       ) : (
         <>
-          {/* An Organizer can see a pending Place but does not edit it: they approve or reject it. */}
-          {place.status === 'pending' ? (
-            <p className="card-block panel-note">
-              This Place waits for approval. <Link href="/submissions">Approve or reject it in Submissions</Link>.
-            </p>
-          ) : (
-            <p className="card-block panel-note">{NOT_ALLOWED_TO_WRITE}</p>
-          )}
+          <p className="card-block panel-note">{NOT_ALLOWED_TO_WRITE}</p>
           <p className="panel-note">
             <Link href={`/places/${place.id}`}>Back to the Place</Link>
           </p>

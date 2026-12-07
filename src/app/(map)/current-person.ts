@@ -26,14 +26,14 @@ export function canAddPlaces(person: SignedInPerson | null): boolean {
 /**
  * Whether to show this person the controls that edit this Place. Row-level security decides
  * what is really allowed; this only keeps controls that would fail off the page.
- * - An Organizer edits approved Places; a pending one they approve or reject instead.
+ * - An Organizer edits any Place, a pending one too, to fix a mistake before approving it.
  * - A Participant edits their own pending Place while it waits. A Participant can read a
  *   pending Place only if it is their own, so being able to see it is enough to know.
  *   Edits to approved Places arrive with pending edits (#10).
  */
 export function canEditPlace(person: SignedInPerson | null, place: Pick<Place, 'status'>): boolean {
   if (!person) return false;
-  return person.role === 'organizer' ? place.status === 'approved' : place.status === 'pending';
+  return person.role === 'organizer' || place.status === 'pending';
 }
 
 /** What a signed-in person who may not change a Place is told. */
