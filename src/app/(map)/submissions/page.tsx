@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
-import { calendarDateText, listSubmissions } from '@/lib/place-library';
+import { calendarDateText, getPlace, listSubmissions } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { currentPerson } from '../current-person';
 import { approveSubmissionAction, rejectSubmissionAction, type SubmissionNotice } from '../places/actions';
@@ -12,7 +12,7 @@ const NOTICE_TEXT: Record<SubmissionNotice, string> = {
   'not-allowed': 'Not saved: only Organizers approve and reject submissions.',
 };
 
-type Props = { searchParams: Promise<{ notice?: string }> };
+type Props = { searchParams: Promise<{ notice?: string; existing?: string }> };
 
 /**
  * Submissions waiting for approval (ADR-0009). An Organizer sees all of them and approves or
@@ -20,12 +20,18 @@ type Props = { searchParams: Promise<{ notice?: string }> };
  * pending edits and images join this list with their own tickets.
  */
 export default async function SubmissionsPage({ searchParams }: Props) {
-  const { notice } = await searchParams;
+  const { notice, existing } = await searchParams;
   const person = await currentPerson();
   if (!person) redirect(loginPath('/submissions'));
-  const submissions = await listSubmissions(await sessionClient());
+  const client = await sessionClient();
   const isOrganizer = person.role === 'organizer';
   const noticeText = notice && Object.hasOwn(NOTICE_TEXT, notice) ? NOTICE_TEXT[notice as SubmissionNotice] : null;
+  // The Place already on the map, when approving found one: read here, by its id, so the
+  // link's name comes from the database, never from the URL. getPlace refuses a malformed id.
+  const [submissions, placeThere] = await Promise.all([
+    listSubmissions(client),
+    notice === 'already-on-map' && existing ? getPlace(client, existing) : null,
+  ]);
 
   return (
     <main className="panel">
@@ -34,6 +40,12 @@ export default async function SubmissionsPage({ searchParams }: Props) {
       {noticeText && (
         <p className="card-block panel-note form-error" role="alert">
           {noticeText}
+          {placeThere && (
+            <>
+              {' '}
+              <Link href={`/places/${placeThere.id}`}>Open {placeThere.name}</Link>
+            </>
+          )}
         </p>
       )}
       <p className="past-meetup-history-meta">

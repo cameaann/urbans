@@ -11,8 +11,10 @@ import { EditPlaceForm } from './edit-place-form';
 export default async function EditPlacePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [place, person] = await Promise.all([getPlace(await sessionClient(), id), currentPerson()]);
-  if (!place) notFound();
+  // Login first: a pending Place is found only by its author and Organizers, so for someone
+  // signed out it would look like no Place at all.
   if (!person) redirect(loginPath(`/places/${id}/edit`));
+  if (!place) notFound();
 
   return (
     <main className="panel">

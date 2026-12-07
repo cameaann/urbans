@@ -106,7 +106,7 @@ body {
   margin: 4px 40px 12px 4px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 760px) {
   .panel {
     top: auto;
     left: 8px;
@@ -391,7 +391,7 @@ body {
 /* Beside an open panel (wider screens; on a phone the panel is a sheet at the bottom), the
    controls keep to the map left of it: 56px from the left, the panel's 440px, and 16px of gap
    on either side of it. They wrap onto more lines rather than going under the panel. */
-@media (min-width: 641px) {
+@media (min-width: 761px) {
   .map-layout:has(.panel) .map-controls {
     max-width: calc(100vw - 56px - 440px - 32px);
   }

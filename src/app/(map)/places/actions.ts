@@ -11,6 +11,7 @@ import {
   approveSubmission,
   changesFrom,
   DuplicatePlace,
+  getPlace,
   InvalidPlace,
   rejectSubmission,
   SubmissionGone,
@@ -111,11 +112,24 @@ export async function editPlaceAction(
   try {
     await updatePlace(client, placeId, changesFrom(openedWith, submitted));
   } catch (error) {
-    return formError(error, formData);
+    const result = formError(error, formData);
+    if (error instanceof WriteRefused) result.error = await whyEditRefused(client, placeId);
+    return result;
   }
   // A new name or point changes the map in the layout too.
   revalidatePath('/', 'layout');
   redirect(`/places/${placeId}`);
+}
+
+/**
+ * Why an edit was refused, read from the Place as it is now: the form may have been open while
+ * an Organizer approved or rejected it.
+ */
+async function whyEditRefused(client: SupabaseClient, placeId: string): Promise<string> {
+  const place = await getPlace(client, placeId);
+  if (!place) return 'This Place was removed meanwhile, so your changes were not saved.';
+  if (place.status === 'approved') return `Your changes were not saved. ${NOT_ALLOWED_TO_WRITE}`;
+  return 'Your changes were not saved: you cannot change this Place.';
 }
 
 /**
@@ -127,18 +141,23 @@ export type SubmissionNotice = 'already-on-map' | 'not-allowed';
 /** Approves or rejects a submission from the submissions list, then shows the list again. */
 async function handleSubmissionAction(handle: typeof approveSubmission, placeId: string): Promise<void> {
   const client = await signedInClient('/submissions');
-  let notice: SubmissionNotice | null = null;
+  const query = new URLSearchParams();
   try {
     await handle(client, { kind: 'new-place', placeId });
   } catch (error) {
-    if (error instanceof DuplicatePlace) notice = 'already-on-map';
-    else if (error instanceof WriteRefused) notice = 'not-allowed';
+    if (error instanceof DuplicatePlace) {
+      query.set('notice', 'already-on-map' satisfies SubmissionNotice);
+      // Only the id: the page reads the Place itself, so a link cannot put words on it.
+      query.set('existing', error.existing.id);
+    } else if (error instanceof WriteRefused) {
+      query.set('notice', 'not-allowed' satisfies SubmissionNotice);
+    }
     // Another Organizer got there first: the list, shown again, no longer has it.
     else if (!(error instanceof SubmissionGone)) throw error;
   }
   // An approved Place joins the map in the layout.
   revalidatePath('/', 'layout');
-  redirect(notice ? `/submissions?notice=${notice}` : '/submissions');
+  redirect(query.size ? `/submissions?${query}` : '/submissions');
 }
 
 export async function approveSubmissionAction(placeId: string): Promise<void> {
