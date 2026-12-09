@@ -106,7 +106,7 @@ body {
   margin: 4px 40px 12px 4px;
 }
 
-/* The panel as a sheet along the bottom. leaflet-map.tsx asks the same question (BOTTOM_SHEET_QUERY): change both together. */
+/* The panel as a sheet along the bottom. panel-cover.ts asks the same question (BOTTOM_SHEET_QUERY): change both together. */
 @media (max-width: 760px) {
   .panel {
     top: auto;

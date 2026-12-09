@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { MapPlace } from '@/lib/place-library';
 import { newPlacePath } from '@/lib/point-link';
+import { BOTTOM_SHEET_QUERY, coveredByPanel, MARGIN } from './panel-cover';
 import { usePointPicking } from './point-picker';
 
 const DEFAULT_VIEW = { center: [60.1699, 24.9384] as L.LatLngTuple, zoom: 12 };
@@ -46,7 +47,6 @@ function saveView(map: L.Map) {
 
 const MARKER: L.CircleMarkerOptions = { radius: 9, weight: 2, fillOpacity: 0.8 };
 const OPEN_MARKER: L.CircleMarkerOptions = { radius: 13, weight: 4, fillOpacity: 1, color: '#b4383a' };
-const MARGIN = 24;
 // Space kept clear at the top of the map when bringing a point into view: below the account
 // and "Add a Place" controls over the map.
 const TOP_CLEAR = 64;
@@ -78,20 +78,13 @@ function pendingIcon(open: boolean): L.DivIcon {
   });
 }
 
-/**
- * Up to this width the panel is a sheet along the bottom; wider, it stands on the right.
- * Keep it the same as the `max-width: 760px` media query for `.panel` in globals.css.
- */
-const BOTTOM_SHEET_QUERY = '(max-width: 760px)';
-
-/** How much of the map's bottom and right edges the open panel covers, in pixels. */
+/** How much of the map's right and bottom edges the open panel covers, in pixels. */
 function uncoveredPadding(): L.PointTuple {
-  const panel = document.querySelector('.panel')?.getBoundingClientRect();
-  if (!panel) return [MARGIN, MARGIN];
-  // Asked the same way the stylesheet decides it: the panel's own width cannot tell, since
-  // the 440px panel on the right is wider than half of a window just over 760px.
-  if (window.matchMedia(BOTTOM_SHEET_QUERY).matches) return [MARGIN, window.innerHeight - panel.top + MARGIN];
-  return [window.innerWidth - panel.left + MARGIN, MARGIN];
+  return coveredByPanel(document.querySelector('.panel')?.getBoundingClientRect() ?? null, {
+    width: window.innerWidth,
+    height: window.innerHeight,
+    bottomSheet: window.matchMedia(BOTTOM_SHEET_QUERY).matches,
+  });
 }
 
 export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[]; canAddPlaces: boolean }) {
