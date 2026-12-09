@@ -17,11 +17,12 @@ import {
   SubmissionGone,
   updatePlace,
   WriteRefused,
+  type Place,
   type PlaceAttributes,
   type PlaceFormValues,
 } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
-import { NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../current-person';
+import { CHANGES_NOT_SAVED, NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE, refusedChangeText } from '../current-person';
 
 /**
  * What a Place form shows after a failed save: the error, and what was typed, so the form
@@ -122,21 +123,31 @@ export async function editPlaceAction(
 }
 
 /**
- * Why an edit was refused, read from the Place as it is now: the form may have been open while
- * an Organizer approved or rejected it.
+ * The Place as it is now, read after a refused change to say why: null if it can no longer be
+ * read, undefined if even reading it failed. Only an explanation hangs on it, so a failure here
+ * must not take the person's form or page away.
  */
+async function placeAfterRefusal(client: SupabaseClient, placeId: string): Promise<Place | null | undefined> {
+  try {
+    return await getPlace(client, placeId);
+  } catch (error) {
+    console.error('Could not read the Place to explain a refused change:', error);
+    return undefined;
+  }
+}
+
+/** Why an edit was refused: the form may have been open while an Organizer approved or rejected the Place. */
 async function whyEditRefused(client: SupabaseClient, placeId: string): Promise<string> {
-  const place = await getPlace(client, placeId);
-  if (!place) return 'This Place was removed meanwhile, so your changes were not saved.';
-  if (place.status === 'approved') return `Your changes were not saved. ${NOT_ALLOWED_TO_WRITE}`;
-  return 'Your changes were not saved: you cannot change this Place.';
+  const now = await placeAfterRefusal(client, placeId);
+  return now === undefined ? CHANGES_NOT_SAVED : refusedChangeText(now);
 }
 
 /**
- * The `notice` the submissions page is opened with after an approval or rejection that did not
- * go through. Fixed words in the URL, never the text itself, as NOT_SAVED_NOTICE.
+ * The `notice` the submissions page is opened with after an approval, a rejection or a change
+ * that did not go through. Fixed words in the URL, never the text itself, as NOT_SAVED_NOTICE.
+ * `gone`: a change to a Place that is no longer there, for example one an Organizer rejected.
  */
-export type SubmissionNotice = 'already-on-map' | 'not-allowed';
+export type SubmissionNotice = 'already-on-map' | 'not-allowed' | 'gone';
 
 /** Approves or rejects a submission from the submissions list, then shows the list again. */
 async function handleSubmissionAction(handle: typeof approveSubmission, placeId: string): Promise<void> {
@@ -178,8 +189,14 @@ export async function setPlaceAttributeAction(placeId: string, formData: FormDat
     await updatePlace(client, placeId, change);
   } catch (error) {
     if (!(error instanceof WriteRefused)) throw error;
-    // No longer allowed (for example no longer an Organizer): show the Place as it is now,
-    // without the controls, with a line saying the change was not saved.
+    // The Place is gone (an Organizer rejected it while the card was open): its page would only
+    // say "Place not found", so go to the submissions, with a line saying what happened.
+    if ((await placeAfterRefusal(client, placeId)) === null) {
+      revalidatePath('/', 'layout');
+      redirect(`/submissions?notice=${'gone' satisfies SubmissionNotice}`);
+    }
+    // No longer allowed (for example approved meanwhile, or no longer an Organizer): show the
+    // Place as it is now, without the controls, with a line saying the change was not saved.
     revalidatePath(from);
     redirect(`${from}?notice=${NOT_SAVED_NOTICE}`);
   }

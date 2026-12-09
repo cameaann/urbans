@@ -39,6 +39,19 @@ export function canEditPlace(person: SignedInPerson | null, place: Pick<Place, '
 /** What a signed-in person who may not change a Place is told. */
 export const NOT_ALLOWED_TO_WRITE = 'Only Organizers can change approved Places for now.';
 
+/** A refused change when what became of the Place could not be read. */
+export const CHANGES_NOT_SAVED = 'Your changes were not saved.';
+
+/**
+ * Why a change to a Place was refused, from the Place as it is now: the page may have been
+ * open while an Organizer approved or rejected it. `null`: the Place can no longer be read.
+ */
+export function refusedChangeText(now: Pick<Place, 'status'> | null): string {
+  if (!now) return 'Your changes were not saved: this Place is no longer here. An Organizer may have rejected it.';
+  if (now.status === 'approved') return `${CHANGES_NOT_SAVED} ${NOT_ALLOWED_TO_WRITE}`;
+  return 'Your changes were not saved: you cannot change this Place.';
+}
+
 /**
  * The `notice` a Place page is opened with when a change from its card was refused.
  * A fixed word in the URL, never the text itself, so a link cannot put words on the page.

@@ -4,12 +4,13 @@ import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
 import { calendarDateText, getPlace, listSubmissions } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
-import { currentPerson } from '../current-person';
+import { currentPerson, refusedChangeText } from '../current-person';
 import { approveSubmissionAction, rejectSubmissionAction, type SubmissionNotice } from '../places/actions';
 
 const NOTICE_TEXT: Record<SubmissionNotice, string> = {
   'already-on-map': 'Not approved: a Place of the same name is already on the map close by.',
   'not-allowed': 'Not saved: only Organizers approve and reject submissions.',
+  gone: refusedChangeText(null),
 };
 
 type Props = { searchParams: Promise<{ notice?: string; existing?: string }> };

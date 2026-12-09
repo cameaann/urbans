@@ -78,13 +78,20 @@ function pendingIcon(open: boolean): L.DivIcon {
   });
 }
 
+/**
+ * Up to this width the panel is a sheet along the bottom; wider, it stands on the right.
+ * Keep it the same as the `max-width: 760px` media query for `.panel` in globals.css.
+ */
+const BOTTOM_SHEET_QUERY = '(max-width: 760px)';
+
 /** How much of the map's bottom and right edges the open panel covers, in pixels. */
 function uncoveredPadding(): L.PointTuple {
   const panel = document.querySelector('.panel')?.getBoundingClientRect();
   if (!panel) return [MARGIN, MARGIN];
-  // Desktop: a narrow panel on the right. Phone: a sheet along the bottom.
-  if (panel.width < window.innerWidth / 2) return [window.innerWidth - panel.left + MARGIN, MARGIN];
-  return [MARGIN, window.innerHeight - panel.top + MARGIN];
+  // Asked the same way the stylesheet decides it: the panel's own width cannot tell, since
+  // the 440px panel on the right is wider than half of a window just over 760px.
+  if (window.matchMedia(BOTTOM_SHEET_QUERY).matches) return [MARGIN, window.innerHeight - panel.top + MARGIN];
+  return [window.innerWidth - panel.left + MARGIN, MARGIN];
 }
 
 export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[]; canAddPlaces: boolean }) {
