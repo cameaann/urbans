@@ -406,6 +406,8 @@ const SUBMISSION_DECISIONS = {
 
 async function decideSubmission(client: SupabaseClient, decision: keyof typeof SUBMISSION_DECISIONS, placeId: string) {
   const { databaseFunction, refused } = SUBMISSION_DECISIONS[decision];
+  // No pending Place can have a malformed id: as getPlace, nothing waits by that id.
+  if (!UUID_PATTERN.test(placeId)) throw new SubmissionGone();
   const { error } = await client.rpc(databaseFunction, { place_id: placeId });
   if (!error) return;
   if (error.code === NO_DATA_FOUND) throw new SubmissionGone({ cause: error });

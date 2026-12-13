@@ -57,3 +57,6 @@ export function refusedChangeText(now: Pick<Place, 'status'> | null): string {
  * A fixed word in the URL, never the text itself, so a link cannot put words on the page.
  */
 export const NOT_SAVED_NOTICE = 'not-saved';
+
+/** What a Place form says when saving failed for a reason the person cannot do anything about. */
+export const SAVE_FAILED = 'Not saved: something went wrong on our side. Please try again.';

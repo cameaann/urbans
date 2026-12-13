@@ -7,8 +7,8 @@ import {
   rejectSubmission,
   type PlaceFormValues,
 } from '@/lib/place-library';
-import { CHANGES_NOT_SAVED, NOT_SAVED_NOTICE, refusedChangeText } from '@/app/(map)/current-person';
-import { editPlaceAction, setPlaceAttributeAction } from '@/app/(map)/places/actions';
+import { CHANGES_NOT_SAVED, NOT_SAVED_NOTICE, refusedChangeText, SAVE_FAILED } from '@/app/(map)/current-person';
+import { addPlaceAction, editPlaceAction, setPlaceAttributeAction } from '@/app/(map)/places/actions';
 import { deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
 
 // The actions act as whoever the session cookies say; here, the client a test puts in.
@@ -30,12 +30,16 @@ vi.mock('next/navigation', () => ({
 
 // Reading the Place again can be made to fail, as when the database is out of reach for a moment.
 let rereadFails = false;
+// Adding can be made to fail the same way, for a reason that is not a refusal.
+let addFails = false;
 vi.mock('@/lib/place-library', async (original) => {
   const library = await original<typeof import('@/lib/place-library')>();
   return {
     ...library,
     getPlace: (...args: Parameters<typeof library.getPlace>) =>
       rereadFails ? Promise.reject(new Error('The database is out of reach.')) : library.getPlace(...args),
+    addPlace: (...args: Parameters<typeof library.addPlace>) =>
+      addFails ? Promise.reject(new Error('The database is out of reach.')) : library.addPlace(...args),
   };
 });
 
@@ -43,6 +47,7 @@ const created: string[] = [];
 
 beforeEach(() => {
   rereadFails = false;
+  addFails = false;
 });
 
 afterAll(async () => {
@@ -159,5 +164,21 @@ describe('a Participant sets an attribute on their pending Place from its card',
       `/places/${placeId}?notice=${NOT_SAVED_NOTICE}`,
     );
     expect((await getPlace(signedIn, placeId))?.attributes.rainShelter).toBeNull();
+  });
+});
+
+describe('a Participant adds a Place while the database fails for a moment', () => {
+  it('gets the form back, with what they typed, and a word to try again', async () => {
+    signedIn = await participantClient();
+    addFails = true;
+    const form = new FormData();
+    for (const [field, value] of Object.entries({ name: 'Test: lost?', address: ADDRESS, latitude: '60.19', longitude: '24.96' })) {
+      form.set(field, value);
+    }
+
+    const result = await addPlaceAction(NO_FORM_YET, form);
+
+    expect(result.error).toBe(SAVE_FAILED);
+    expect(result.typed).toMatchObject({ name: 'Test: lost?', address: ADDRESS });
   });
 });

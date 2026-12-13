@@ -216,3 +216,13 @@ describe('an Organizer handles a submitted Place', () => {
     expect(await getPlace(organizer, placeId)).toMatchObject({ status: 'pending' });
   });
 });
+
+describe('a submission asked for by an id that is not one', () => {
+  it('is no longer waiting, rather than a database error', async () => {
+    const organizer = await organizerClient();
+
+    for (const decide of [approveSubmission, rejectSubmission]) {
+      await expect(decide(organizer, { kind: 'new-place', placeId: 'not-an-id' })).rejects.toBeInstanceOf(SubmissionGone);
+    }
+  });
+});

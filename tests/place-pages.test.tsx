@@ -1,0 +1,132 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addPlace, approveSubmission, rejectSubmission } from '@/lib/place-library';
+import { NOT_SAVED_NOTICE, refusedChangeText } from '@/app/(map)/current-person';
+import PlacePage from '@/app/(map)/places/[id]/page';
+import SubmissionsPage from '@/app/(map)/submissions/page';
+import { deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
+
+// The pages read as whoever the session cookies say; here, the client a test puts in.
+let signedIn: SupabaseClient;
+vi.mock('@/lib/supabase-server', () => ({ sessionClient: async () => signedIn }));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
+
+class NotFound extends Error {}
+vi.mock('next/navigation', () => ({
+  notFound: () => {
+    throw new NotFound('not found');
+  },
+  redirect: (to: string) => {
+    throw new Error(`redirected to ${to}`);
+  },
+}));
+
+// Reading a Place can be made to fail, as when the database is out of reach for a moment.
+let readFails = false;
+vi.mock('@/lib/place-library', async (original) => {
+  const library = await original<typeof import('@/lib/place-library')>();
+  return {
+    ...library,
+    getPlace: (...args: Parameters<typeof library.getPlace>) =>
+      readFails ? Promise.reject(new Error('The database is out of reach.')) : library.getPlace(...args),
+  };
+});
+
+const created: string[] = [];
+
+beforeEach(() => {
+  readFails = false;
+});
+
+afterAll(async () => {
+  if (created.length) await serviceRoleClient().from('places').delete().in('id', created);
+  await deleteTestUsers();
+});
+
+/** A Participant's pending Place, with that Participant signed in. */
+async function ownPendingPlace(name = `Test: page ${crypto.randomUUID()}`) {
+  signedIn = await participantClient();
+  const { placeId } = await addPlace(signedIn, { name, latitude: 60.19, longitude: 24.96, address: 'Testikatu 1, 00100 Helsinki' });
+  created.push(placeId);
+  return { placeId, name };
+}
+
+async function placePage(id: string, notice?: string): Promise<string> {
+  const page: ReactElement = await PlacePage({ params: Promise.resolve({ id }), searchParams: Promise.resolve({ notice }) });
+  return renderToStaticMarkup(page);
+}
+
+/** The text of rendered markup, as a reader sees it: tags dropped, entities read. */
+function textOf(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ');
+}
+
+describe('a Place page opened after a change from its card was refused', () => {
+  it('says only Organizers change it now, when it was approved meanwhile', async () => {
+    const { placeId } = await ownPendingPlace();
+    await approveSubmission(await organizerClient(), { kind: 'new-place', placeId });
+
+    expect(textOf(await placePage(placeId, NOT_SAVED_NOTICE))).toContain(refusedChangeText({ status: 'approved' }));
+  });
+
+  it('does not blame approval when the Place still waits', async () => {
+    const { placeId } = await ownPendingPlace();
+
+    const text = textOf(await placePage(placeId, NOT_SAVED_NOTICE));
+
+    expect(text).toContain(refusedChangeText({ status: 'pending' }));
+    expect(text).not.toContain('approved Places');
+  });
+
+  it('says the change was not saved and the Place is gone, rather than only "not found"', async () => {
+    const { placeId } = await ownPendingPlace();
+    await rejectSubmission(await organizerClient(), { kind: 'new-place', placeId });
+
+    const text = textOf(await placePage(placeId, NOT_SAVED_NOTICE));
+
+    expect(text).toContain('Not saved');
+    expect(text).toContain(refusedChangeText(null));
+  });
+
+  it('is still "not found" for a missing Place opened without the notice', async () => {
+    const { placeId } = await ownPendingPlace();
+    await rejectSubmission(await organizerClient(), { kind: 'new-place', placeId });
+
+    await expect(placePage(placeId)).rejects.toBeInstanceOf(NotFound);
+  });
+});
+
+describe('the submissions list after an approval refused as a second copy of a Place', () => {
+  async function refusedApproval() {
+    const { placeId, name } = await ownPendingPlace();
+    signedIn = await organizerClient();
+    const page: ReactElement = await SubmissionsPage({
+      searchParams: Promise.resolve({ notice: 'already-on-map', existing: placeId }),
+    });
+    return { html: renderToStaticMarkup(page), placeId, name };
+  }
+
+  it('links to the Place already on the map, named as the database names it', async () => {
+    const { html, placeId, name } = await refusedApproval();
+
+    expect(html).toContain(`href="/places/${placeId}"`);
+    expect(textOf(html)).toContain(`Open ${name}`);
+    expect(textOf(html)).toContain('a Place of the same name is already on the map');
+  });
+
+  it('still shows the list and the notice, without the link, if that Place cannot be read', async () => {
+    readFails = true;
+
+    const { html } = await refusedApproval();
+
+    expect(textOf(html)).toContain('a Place of the same name is already on the map');
+    expect(textOf(html)).not.toContain('Open ');
+  });
+});

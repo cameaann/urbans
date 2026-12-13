@@ -22,7 +22,7 @@ import {
   type PlaceFormValues,
 } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
-import { CHANGES_NOT_SAVED, NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE, refusedChangeText } from '../current-person';
+import { CHANGES_NOT_SAVED, NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE, refusedChangeText, SAVE_FAILED } from '../current-person';
 
 /**
  * What a Place form shows after a failed save: the error, and what was typed, so the form
@@ -46,7 +46,11 @@ async function signedInClient(from: string): Promise<SupabaseClient> {
   return client;
 }
 
-/** Turns what the library refuses into words for the form; anything else is a real failure. */
+/**
+ * Turns a failed save into words for the form, keeping what was typed. A failure that is not
+ * a refusal (the database out of reach for a moment, say) is logged and still keeps the form,
+ * so the person can try again without typing it all anew.
+ */
 function formError(error: unknown, formData: FormData): PlaceFormResult {
   const typed = {
     name: text(formData, 'name'),
@@ -58,7 +62,8 @@ function formError(error: unknown, formData: FormData): PlaceFormResult {
   if (error instanceof InvalidPlace) return { error: error.message, typed };
   if (error instanceof DuplicatePlace) return { error: error.message, typed, existing: error.existing };
   if (error instanceof WriteRefused) return { error: NOT_ALLOWED_TO_WRITE, typed };
-  throw error;
+  console.error('Saving a Place failed:', error);
+  return { error: SAVE_FAILED, typed };
 }
 
 function text(formData: FormData, name: string): string {

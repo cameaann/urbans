@@ -4,25 +4,34 @@ import { PanelClose } from '@/components/panel-close';
 import { PlaceCard } from '@/components/place-card';
 import { getPlace } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
-import { canEditPlace, currentPerson, NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE } from '../../current-person';
+import { canEditPlace, currentPerson, NOT_SAVED_NOTICE, refusedChangeText } from '../../current-person';
 import { setPlaceAttributeAction } from '../actions';
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ notice?: string }> };
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: string }>;
+};
 
 export default async function PlacePage({ params, searchParams }: Props) {
   const [{ id }, { notice }] = await Promise.all([params, searchParams]);
   // The Place is read as the signed-in person: an approved Place is the same for everyone,
   // and a pending one is found only by its author and Organizers (ADR-0009).
   const [place, person] = await Promise.all([getPlace(await sessionClient(), id), currentPerson()]);
-  if (!place) notFound();
+  const notSaved = notice === NOT_SAVED_NOTICE;
+  if (!place) {
+    // A change from the card was refused and the Place is gone too: say so, not only "not found".
+    if (notSaved) return <ChangeToGonePlace />;
+    notFound();
+  }
   const canEdit = canEditPlace(person, place);
 
   return (
     <main className="panel">
       <PanelClose />
-      {notice === NOT_SAVED_NOTICE && (
+      {notSaved && (
+        // Why, from the Place as it is now: approved meanwhile, or still pending.
         <p className="card-block panel-note form-error" role="alert">
-          Your change was not saved. {NOT_ALLOWED_TO_WRITE}
+          {refusedChangeText(place)}
         </p>
       )}
       <PlaceCard
@@ -36,6 +45,21 @@ export default async function PlacePage({ params, searchParams }: Props) {
           Approve or reject in Submissions
         </Link>
       )}
+    </main>
+  );
+}
+
+function ChangeToGonePlace() {
+  return (
+    <main className="panel">
+      <PanelClose />
+      <h1 className="panel-heading">Not saved</h1>
+      <p className="card-block panel-note form-error" role="alert">
+        {refusedChangeText(null)}
+      </p>
+      <p>
+        <Link href="/">Show all Places on the map</Link>
+      </p>
     </main>
   );
 }

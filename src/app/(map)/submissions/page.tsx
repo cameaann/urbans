@@ -2,10 +2,12 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { calendarDateText, getPlace, listSubmissions } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { currentPerson, refusedChangeText } from '../current-person';
 import { approveSubmissionAction, rejectSubmissionAction, type SubmissionNotice } from '../places/actions';
+import { SubmissionNoticeLine } from './submission-notice';
 
 const NOTICE_TEXT: Record<SubmissionNotice, string> = {
   'already-on-map': 'Not approved: a Place of the same name is already on the map close by.',
@@ -31,24 +33,14 @@ export default async function SubmissionsPage({ searchParams }: Props) {
   // link's name comes from the database, never from the URL. getPlace refuses a malformed id.
   const [submissions, placeThere] = await Promise.all([
     listSubmissions(client),
-    notice === 'already-on-map' && existing ? getPlace(client, existing) : null,
+    notice === 'already-on-map' && existing ? placeForLink(client, existing) : null,
   ]);
 
   return (
     <main className="panel">
       <PanelClose />
       <h1 className="panel-heading">{isOrganizer ? 'Submissions' : 'Your submissions'}</h1>
-      {noticeText && (
-        <p className="card-block panel-note form-error" role="alert">
-          {noticeText}
-          {placeThere && (
-            <>
-              {' '}
-              <Link href={`/places/${placeThere.id}`}>Open {placeThere.name}</Link>
-            </>
-          )}
-        </p>
-      )}
+      {noticeText && <SubmissionNoticeLine text={noticeText} placeThere={placeThere} />}
       <p className="past-meetup-history-meta">
         {isOrganizer
           ? 'New Places that Participants added. Approving puts a Place on the map; rejecting deletes it.'
@@ -87,4 +79,14 @@ export default async function SubmissionsPage({ searchParams }: Props) {
       )}
     </main>
   );
+}
+
+/** The Place a notice links to. Only the link hangs on it: if it cannot be read, the notice stands without one. */
+async function placeForLink(client: SupabaseClient, id: string) {
+  try {
+    return await getPlace(client, id);
+  } catch (error) {
+    console.error('Could not read the Place already on the map, for the link:', error);
+    return null;
+  }
 }
