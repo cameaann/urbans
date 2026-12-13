@@ -16,7 +16,9 @@
     // Extra schemas to add to the search_path of every request.
     "extra_search_path": ["public", "extensions"],
     // The maximum number of rows returned from a view, table, or stored procedure. Limits payload size
-    // for accidental or malicious requests.
+    // for accidental or malicious requests. The Place library reads in pages of 1000 rows and
+    // takes a shorter page as the last one (issue #18), so keep this at 1000 or more, here and
+    // in the cloud project's API settings.
     "max_rows": 1000,
     // The maximum number of connections in the local PostgREST database pool. Left unset, the default
     // pool size is unchanged.

@@ -31,7 +31,8 @@ nobody needs two copies of one Place in the database.
 - Pending Places (Participants' submissions, #9) are not compared: whether one
   duplicates an approved Place is decided when an Organizer approves it.
 - The database's own upkeep, with the service key (the seed command, fixes by
-  hand), is not checked. The seed matches Places by name anyway
+  hand), is not checked. The seed matches Places by name, and by the list entry
+  each seeded Place remembers (issue #18), so a rerun adds no copy anyway
   ([ADR-0006](0006-cold-start-from-whatsapp-export.md)).
 
 ## Consequences
