@@ -20,7 +20,7 @@ repository is public.
 ## Decision
 
 Seed the library from the **WhatsApp export**, parsed by an agent into a draft
-list of Places and Visit dates for human review. Use the Instagram export only
+list of Places and Past meetup dates for human review. Use the Instagram export only
 if access to the club account exists; don't chase it.
 
 The export file **never enters the repository**. It stays in a local directory
@@ -32,7 +32,7 @@ place names and dates, with no member names, phone numbers or message text.
 
 - The map opens with real history instead of nothing, and "where haven't we been
   for a while" works from day one.
-- The import yields names and dates only. The six attributes from
+- The import yields names and dates only. The Place attributes from
   [ADR-0004](0004-nullable-place-attributes.md) stay `null` and get filled in by
   hand, which is precisely why they are nullable.
 - Parsing years of informal announcements is a natural task for an agent and
@@ -40,3 +40,11 @@ place names and dates, with no member names, phone numbers or message text.
   project.
 - A human must review the draft before it is committed; the parse will be
   imperfect and will contain personal data if nobody looks.
+- The reviewed list is loaded by `npm run db:seed-places` (issue #6), which may be
+  run again as the list grows. It matches an **approved** Place by name, ignoring
+  capital letters and extra spaces, and leaves
+  it as it is, point included, because people may have edited it since; a Past
+  meetup is matched by Place and date. A pending Place of the same name is not
+  matched: the seeded Place is added as a duplicate, to be merged by an Organizer.
+  Seeded Places are approved at once, like an Organizer's own changes
+  ([ADR-0009](0009-organizers-approve-participant-changes.md)).

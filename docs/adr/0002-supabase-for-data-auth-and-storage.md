@@ -5,7 +5,7 @@
 
 ## Context
 
-The app needs persistent data (Places, Visits), authentication for writes, and —
+The app needs persistent data (Places, Past meetups), authentication for writes, and —
 once the Sketch gallery arrives — file storage for images. The access rules are
 simple but real: anyone may read, signed-in Participants may write, Organizers
 may do slightly more.

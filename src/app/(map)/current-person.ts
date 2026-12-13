@@ -1,0 +1,62 @@
+import { signedInPerson, type SignedInPerson } from '@/lib/people';
+import type { Place } from '@/lib/place-library';
+import { sessionClient } from '@/lib/supabase-server';
+
+/**
+ * Who is signed in on this request, for deciding what controls to show. If Auth cannot
+ * answer, pages still render, as for a reader with no login; writes check again anyway.
+ */
+export async function currentPerson(): Promise<SignedInPerson | null> {
+  try {
+    return await signedInPerson(await sessionClient());
+  } catch (error) {
+    console.error('Could not tell who is signed in:', error);
+    return null;
+  }
+}
+
+/**
+ * Whether to show this person the controls that add a Place: anyone signed in. What a
+ * Participant adds is a submission that waits for an Organizer (ADR-0009).
+ */
+export function canAddPlaces(person: SignedInPerson | null): boolean {
+  return person !== null;
+}
+
+/**
+ * Whether to show this person the controls that edit this Place. Row-level security decides
+ * what is really allowed; this only keeps controls that would fail off the page.
+ * - An Organizer edits any Place, a pending one too, to fix a mistake before approving it.
+ * - A Participant edits their own pending Place while it waits. A Participant can read a
+ *   pending Place only if it is their own, so being able to see it is enough to know.
+ *   Edits to approved Places arrive with pending edits (#10).
+ */
+export function canEditPlace(person: SignedInPerson | null, place: Pick<Place, 'status'>): boolean {
+  if (!person) return false;
+  return person.role === 'organizer' || place.status === 'pending';
+}
+
+/** What a signed-in person who may not change a Place is told. */
+export const NOT_ALLOWED_TO_WRITE = 'Only Organizers can change approved Places for now.';
+
+/** A refused change when what became of the Place could not be read. */
+export const CHANGES_NOT_SAVED = 'Your changes were not saved.';
+
+/**
+ * Why a change to a Place was refused, from the Place as it is now: the page may have been
+ * open while an Organizer approved or rejected it. `null`: the Place can no longer be read.
+ */
+export function refusedChangeText(now: Pick<Place, 'status'> | null): string {
+  if (!now) return 'Your changes were not saved: this Place is no longer here. An Organizer may have rejected it.';
+  if (now.status === 'approved') return `${CHANGES_NOT_SAVED} ${NOT_ALLOWED_TO_WRITE}`;
+  return 'Your changes were not saved: you cannot change this Place.';
+}
+
+/**
+ * The `notice` a Place page is opened with when a change from its card was refused.
+ * A fixed word in the URL, never the text itself, so a link cannot put words on the page.
+ */
+export const NOT_SAVED_NOTICE = 'not-saved';
+
+/** What a Place form says when saving failed for a reason the person cannot do anything about. */
+export const SAVE_FAILED = 'Not saved: something went wrong on our side. Please try again.';

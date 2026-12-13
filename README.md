@@ -12,18 +12,83 @@ The map of places is the core. The people it is built for first are the
 **organizers**: there are few of them, and every meetup means picking a place,
 writing an announcement, and not losing newcomers.
 
-> Status: design settled, no application code yet. See
-> [`CONTEXT.md`](CONTEXT.md) for the domain and
+> Status: first version in progress — approved Places on a map, each with its
+> own page; login; Participants submit new Places, and Organizers approve or
+> reject them. See [`CONTEXT.md`](CONTEXT.md) for the domain and
 > [`docs/adr/`](docs/adr/) for the decisions and what was rejected.
+
+## Running locally
+
+Needs Node.js and Docker (for the local Supabase).
+
+```sh
+npm install
+npm run db:start        # local Supabase on ports 55420–55429; applies migrations and supabase/seed.sql
+cp .env.example .env.local
+npx supabase status     # copy "API URL" and the anon key into .env.local
+npm run dev             # http://localhost:3000
+```
+
+- `npm test` runs the tests against the running local Supabase.
+- `npm run typecheck` checks types.
+- `npm run db:reset` re-applies migrations and the development seed.
+- `npm run db:stop` stops the local Supabase.
+- `npm run db:seed-places -- <seed-list.json>` loads a reviewed list of Places and
+  Past meetup dates ([ADR-0006](docs/adr/0006-cold-start-from-whatsapp-export.md)).
+  It needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the environment
+  (`npx supabase status` prints both for the local Supabase) and is safe to run
+  again: an approved Place is matched by name (capital letters and extra spaces
+  don't count) and left as it is, a Past meetup by
+  Place and date. Seeded Places are approved, with every attribute "not known
+  yet". The file holds only names, points and dates, as in
+  [`tests/fixtures/sample-seed-list.json`](tests/fixtures/sample-seed-list.json);
+  anything else in it is refused, and so is a date after today. Needs Node.js 23.6
+  or later. If the command stops with an error partway because the connection
+  dropped, run it again: it loads what is missing and adds no duplicates. If the
+  same error comes back, check the two variables.
+
+The local Supabase uses ports 55420–55429 rather than the CLI's defaults, so it
+can run next to another local Supabase project.
+
+### Logging in locally
+
+Login is by an emailed link ([ADR-0011](docs/adr/0011-login-by-emailed-link.md)).
+The local Supabase sends no real email: open Mailpit at http://127.0.0.1:55424
+to read the login link. Any address works, and a new one is registered at once.
+
+### Making someone an Organizer
+
+There is no UI for roles. An Organizer is a person with a row in
+`public.organizers`. After the person has logged in once, run this in the SQL
+editor of Supabase Studio (http://127.0.0.1:55423 locally):
+
+```sql
+insert into public.organizers (user_id)
+select id from auth.users where email = 'their@email.address';
+```
+
+To take the role away, delete that row. The change shows on the next page load.
+
+### Adding a column to `places`
+
+Readers may read `places` only column by column, so that `created_by` (which would
+say who the Organizers are) stays hidden. A new column is therefore unreadable,
+and every Place page fails, until its migration grants it:
+
+```sql
+grant select (the_column) on public.places to anon, authenticated;
+-- and, if people edit it:
+grant insert (the_column), update (the_column) on public.places to authenticated;
+```
 
 ## First version
 
-In scope: the map, the Place library (add, edit, view), and a Visit record of
+In scope: the map, the Place library (add, edit, view), and a Past meetup record of
 place plus date.
 
 Deliberately deferred: meetups and announcements, the sketch gallery, and
 organizer tools (filtering places, assembling an announcement, a page for
-newcomers). A Place carries six structured attributes from the start, so the
+newcomers). A Place carries five structured attributes from the start, so the
 filter is nearly free to add later.
 
 ## Stack
@@ -33,6 +98,7 @@ filter is nearly free to add later.
 | Framework | Next.js (App Router) + TypeScript — [ADR-0001](docs/adr/0001-nextjs-over-vite-spa.md) |
 | Data, auth, storage | Supabase (Postgres, row-level security) — [ADR-0002](docs/adr/0002-supabase-for-data-auth-and-storage.md) |
 | Map | Leaflet + OpenStreetMap tiles — [ADR-0003](docs/adr/0003-leaflet-with-openstreetmap-tiles.md) |
+| Map search | Photon (OpenStreetMap data, no key) — [ADR-0012](docs/adr/0012-map-search-with-photon.md) |
 | Hosting | Vercel |
 
 Reading the app needs no login; login gates writes only.

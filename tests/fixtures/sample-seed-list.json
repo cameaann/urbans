@@ -1,0 +1,22 @@
+{
+  "places": [
+    {
+      "name": "Sample: old harbour crane",
+      "latitude": 60.1612,
+      "longitude": 24.9571,
+      "pastMeetups": ["2024-06-01", "2025-08-23"]
+    },
+    {
+      "name": "Sample: library reading room",
+      "latitude": 60.1745,
+      "longitude": 24.9402,
+      "pastMeetups": ["2025-01-18"]
+    },
+    {
+      "name": "Sample: island fortress gate",
+      "latitude": 60.1462,
+      "longitude": 24.9875,
+      "pastMeetups": []
+    }
+  ]
+}

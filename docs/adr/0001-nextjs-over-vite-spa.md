@@ -26,7 +26,7 @@ HTML, which gives Open Graph previews in chats and indexable pages in search.
 
 ## Consequences
 
-- A link to a Place or a Visit shows its name and image inside WhatsApp, Facebook
+- A link to a Place or a Past meetup shows its name and image inside WhatsApp, Facebook
   and Instagram, before anyone clicks.
 - React and TypeScript carry over from existing experience; what is new is
   routing and server components.
@@ -39,6 +39,6 @@ HTML, which gives Open Graph previews in chats and indexable pages in search.
 ## Alternatives considered
 
 - **Vite SPA** — rejected: no link previews, which is the point.
-- **Vite SPA plus prerendering of a few routes** — rejected: Places and Visits
+- **Vite SPA plus prerendering of a few routes** — rejected: Places and Past meetups
   are dynamic, so the pages that need previews are exactly the ones prerendering
   can't cover.

@@ -1,0 +1,657 @@
+import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
+
+/**
+ * The Place library: all reading and writing of Places, and of the Past meetups
+ * held at them, goes through here.
+ * It takes a Supabase client as a parameter, so the same code runs for an
+ * anonymous reader or a signed-in Participant; row-level security decides
+ * what each of them gets back.
+ */
+
+export type MapPlace = {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  /** A pending Place is on the map only for its author and Organizers, drawn apart. */
+  status: PlaceStatus;
+};
+
+/**
+ * The Places on the map for this client: approved ones for everyone, and the pending ones
+ * row-level security lets it read (its own for a Participant, all for an Organizer).
+ */
+export async function listPlacesForMap(client: SupabaseClient): Promise<MapPlace[]> {
+  const { data, error } = await client
+    .from('places')
+    .select('id, name, latitude, longitude, status')
+    .order('name');
+  if (error) throw error;
+  return data;
+}
+
+export type IndoorOutdoor = 'indoor' | 'outdoor' | null;
+
+/** The five Place attributes; null in any of them means "not known yet" (ADR-0004). */
+export type PlaceAttributes = {
+  indoorOutdoor: IndoorOutdoor;
+  rainShelter: boolean | null;
+  seating: boolean | null;
+  toiletOrCafe: boolean | null;
+  transportStop: boolean | null;
+};
+
+/** A calendar date as the database keeps it, e.g. "2026-10-12"; no time, no time zone. */
+export type CalendarDate = string;
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * A calendar date for people to read, e.g. "12 Oct 2026".
+ * Built by hand: Intl's short month varies by runtime ("Sep" or "Sept").
+ */
+export function calendarDateText(date: CalendarDate): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return `${day} ${SHORT_MONTHS[month - 1]} ${year}`;
+}
+
+/** The club's history at a Place in one line, e.g. "3 past meetups, last on 12 Oct 2026". */
+export function pastMeetupsText(count: number, lastOn: CalendarDate | null): string {
+  if (count === 0 || lastOn === null) return 'No past meetups yet';
+  return `${count === 1 ? '1 past meetup' : `${count} past meetups`}, last on ${calendarDateText(lastOn)}`;
+}
+
+/** A record that the club sketched at a Place on a given date. */
+export type PastMeetup = {
+  date: CalendarDate;
+  instagramUrl: string | null;
+};
+
+/** A point on the map. */
+export type Point = { latitude: number; longitude: number };
+
+/**
+ * Approved: public. Pending: a Participant's new Place, a submission that only its author and
+ * Organizers see until an Organizer approves it (ADR-0009).
+ */
+export type PlaceStatus = 'approved' | 'pending';
+
+export type Place = {
+  id: string;
+  name: string;
+  status: PlaceStatus;
+  point: Point;
+  /**
+   * Street and number, postcode and city, e.g. "Kuusilahdenkuja 1, 00340 Helsinki": what
+   * tells two Places of one name apart. Null for seeded Places until someone edits them.
+   */
+  address: string | null;
+  description: string | null;
+  attributes: PlaceAttributes;
+  /** Newest first. */
+  pastMeetups: PastMeetup[];
+};
+
+/** A Place with the short of its club history, for "not visited for a while". */
+export type PlacePastMeetupHistory = {
+  id: string;
+  name: string;
+  pastMeetupCount: number;
+  lastPastMeetupOn: CalendarDate | null;
+};
+
+/**
+ * Places ordered by how long ago the club last sketched there: never visited first,
+ * then the longest ago. Places with the same last date keep name order.
+ */
+export async function listPlacesNotVisitedForAWhile(client: SupabaseClient): Promise<PlacePastMeetupHistory[]> {
+  // The club meets only at approved Places, so a pending one is no choice for the next meetup.
+  const { data, error } = await client
+    .from('places')
+    .select('id, name, past_meetups (date)')
+    .eq('status', 'approved')
+    .order('name');
+  if (error) throw error;
+  const places = data.map((place) => ({
+    id: place.id,
+    name: place.name,
+    pastMeetupCount: place.past_meetups.length,
+    // "YYYY-MM-DD" strings sort the same way as the dates they name.
+    lastPastMeetupOn: place.past_meetups.reduce<CalendarDate | null>(
+      (last, { date }) => (last === null || date > last ? date : last),
+      null,
+    ),
+  }));
+  // Array.prototype.sort is stable, so name order survives within equal dates.
+  return places.sort((a, b) => {
+    if (a.lastPastMeetupOn === b.lastPastMeetupOn) return 0;
+    if (a.lastPastMeetupOn === null) return -1;
+    if (b.lastPastMeetupOn === null) return 1;
+    return a.lastPastMeetupOn < b.lastPastMeetupOn ? -1 : 1;
+  });
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** One Place for its page, or null if there is none this client may read. */
+export async function getPlace(client: SupabaseClient, id: string): Promise<Place | null> {
+  // A malformed id in a URL is "no such Place", not a database error.
+  if (!UUID_PATTERN.test(id)) return null;
+  const { data, error } = await client
+    .from('places')
+    .select(
+      'id, name, status, latitude, longitude, address, description, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop, past_meetups (date, instagram_url)',
+    )
+    .eq('id', id)
+    .order('date', { referencedTable: 'past_meetups', ascending: false })
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return {
+    id: data.id,
+    name: data.name,
+    status: data.status,
+    point: { latitude: data.latitude, longitude: data.longitude },
+    address: data.address,
+    description: data.description,
+    attributes: {
+      indoorOutdoor: data.indoor_outdoor,
+      rainShelter: data.rain_shelter,
+      seating: data.seating,
+      toiletOrCafe: data.toilet_or_cafe,
+      transportStop: data.transport_stop,
+    },
+    pastMeetups: data.past_meetups.map((meetup) => ({ date: meetup.date, instagramUrl: meetup.instagram_url })),
+  };
+}
+
+/**
+ * What became of a write: applied at once (an Organizer's), or saved as a submission
+ * that waits for an Organizer (a Participant's, ADR-0009).
+ */
+export type WriteOutcome = 'applied' | 'submitted';
+
+/**
+ * The database refused a write: no one is signed in, or the person may not make this change.
+ * Row-level security decides (ADR-0002); this only names its answer.
+ */
+export class WriteRefused extends Error {
+  constructor(what: string, options?: ErrorOptions) {
+    super(`Not allowed to ${what}.`, options);
+    this.name = 'WriteRefused';
+  }
+}
+
+/**
+ * The Place is already on the map: an approved Place with the same name, ignoring capitals
+ * and spaces, stands close by (ADR-0013). `existing` is that Place, to open instead.
+ */
+export class DuplicatePlace extends Error {
+  constructor(
+    readonly existing: { id: string; name: string },
+    options?: ErrorOptions,
+  ) {
+    super(`${existing.name} is already on the map here.`, options);
+    this.name = 'DuplicatePlace';
+  }
+}
+
+// Postgres "insufficient_privilege": a missing grant, or a row-level security policy saying no.
+const INSUFFICIENT_PRIVILEGE = '42501';
+// Postgres "unique_violation": here, the database's check against a second copy of a Place.
+const UNIQUE_VIOLATION = '23505';
+
+function refusedOr(error: PostgrestError, what: string): Error {
+  if (error.code === INSUFFICIENT_PRIVILEGE) return new WriteRefused(what, { cause: error });
+  // The check names the Place already there: its id in details, its name in hint.
+  if (error.code === UNIQUE_VIOLATION && error.details && error.hint) {
+    return new DuplicatePlace({ id: error.details, name: error.hint }, { cause: error });
+  }
+  return error;
+}
+
+/** What a person typed cannot be a Place; the message says why, in words to show them. */
+export class InvalidPlace extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidPlace';
+  }
+}
+
+function checkedName(name: string): string {
+  const tidy = tidyName(name);
+  if (tidy === '') throw new InvalidPlace('A Place needs a name.');
+  return tidy;
+}
+
+/** An address as it is stored: tidied like a name. Every Place added or edited in the app has one. */
+function checkedAddress(address: string): string {
+  const tidy = tidyName(address);
+  if (tidy === '') throw new InvalidPlace('A Place needs an address.');
+  return tidy;
+}
+
+function checkPoint(latitude: number, longitude: number) {
+  if (!isNumberBetween(latitude, -90, 90) || !isNumberBetween(longitude, -180, 180)) {
+    throw new InvalidPlace('Pick the point on the map.');
+  }
+}
+
+/** A new Place: a name, an address and a point; everything else may stay "not known yet". */
+export type NewPlace = {
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+};
+
+/**
+ * Adds a Place: approved at once for an Organizer, a pending Place (a submission) for a
+ * Participant (ADR-0009). A second copy of a Place on the map is refused with DuplicatePlace
+ * (ADR-0013).
+ */
+export async function addPlace(
+  client: SupabaseClient,
+  place: NewPlace,
+): Promise<{ placeId: string; outcome: WriteOutcome }> {
+  const name = checkedName(place.name);
+  const address = checkedAddress(place.address);
+  checkPoint(place.latitude, place.longitude);
+  // Asking only picks the status to send: row-level security lets a Participant insert
+  // nothing but a pending Place, whatever is sent.
+  const { data: isOrganizer, error: roleError } = await client.rpc('is_organizer');
+  if (roleError) throw roleError;
+  const status: PlaceStatus = isOrganizer ? 'approved' : 'pending';
+  const { data, error } = await client
+    .from('places')
+    .insert({ name, address, latitude: place.latitude, longitude: place.longitude, status })
+    .select('id, status')
+    .single();
+  if (error) throw refusedOr(error, 'add a Place');
+  return { placeId: data.id, outcome: outcomeOf(data.status) };
+}
+
+/** An approved Place was written directly; a pending one is still a submission. */
+function outcomeOf(status: PlaceStatus): WriteOutcome {
+  return status === 'approved' ? 'applied' : 'submitted';
+}
+
+/**
+ * A change to a Place: only the fields given are changed. An attribute set to null goes
+ * back to "not known yet"; a field left out (undefined) stays as it is.
+ */
+export type PlaceChange = Partial<PlaceAttributes> & {
+  name?: string;
+  /** A Place's address can be changed, not taken away. */
+  address?: string;
+  latitude?: number;
+  longitude?: number;
+  description?: string | null;
+};
+
+/** The fields of a Place that its edit form shows. */
+export type PlaceFormValues = {
+  name: string;
+  /** Null for a Place that has none yet (seeded Places). */
+  address: string | null;
+  description: string | null;
+  latitude: number;
+  longitude: number;
+  attributes: PlaceAttributes;
+};
+
+/**
+ * What an edit form changed: only the fields that differ, once tidied, from the values the
+ * form was opened with. Sending only these keeps a newer edit by someone else to the other
+ * fields, rather than writing the old values back over it.
+ */
+export function changesFrom(openedWith: PlaceFormValues, submitted: PlaceFormValues): PlaceChange {
+  const change: PlaceChange = {};
+  if (tidyName(submitted.name) !== tidyName(openedWith.name)) change.name = submitted.name;
+  // An emptied address is sent too (so it is refused), unless there was none to begin with.
+  if (tidyName(submitted.address ?? '') !== tidyName(openedWith.address ?? '')) change.address = submitted.address ?? '';
+  if (tidyDescription(submitted.description) !== tidyDescription(openedWith.description)) {
+    change.description = submitted.description;
+  }
+  // A point is one thing: if it moved at all, both coordinates are sent, so a newer move by
+  // someone else is never half kept. A broken coordinate (NaN) never equals the old one,
+  // so it is sent and refused.
+  if (submitted.latitude !== openedWith.latitude || submitted.longitude !== openedWith.longitude) {
+    change.latitude = submitted.latitude;
+    change.longitude = submitted.longitude;
+  }
+  for (const attribute of Object.keys(submitted.attributes) as (keyof PlaceAttributes)[]) {
+    if (submitted.attributes[attribute] !== openedWith.attributes[attribute]) {
+      Object.assign(change, { [attribute]: submitted.attributes[attribute] });
+    }
+  }
+  return change;
+}
+
+/** Changes a Place, field by field. A change with no fields changes nothing. */
+export async function updatePlace(
+  client: SupabaseClient,
+  placeId: string,
+  change: PlaceChange,
+): Promise<{ outcome: WriteOutcome }> {
+  const columns = placeColumns(change);
+  // An edit form saved with nothing changed: there is nothing to write.
+  if (Object.keys(columns).length === 0) return { outcome: 'applied' };
+  const { data, error } = await client
+    .from('places')
+    .update(columns)
+    .eq('id', placeId)
+    .select('status');
+  if (error) throw refusedOr(error, 'change this Place');
+  // Row-level security skips rows a person may not update rather than raising an error,
+  // so a change that touched nothing was refused (or there is no such Place).
+  if (data.length === 0) throw new WriteRefused('change this Place');
+  // An author's change to their pending Place is still a submission.
+  return { outcome: outcomeOf(data[0].status) };
+}
+
+/**
+ * Something a Participant added that waits for an Organizer (ADR-0009). For now only a new
+ * Place (a pending Place); pending edits and images join this list with their own tickets.
+ */
+export type Submission = {
+  kind: 'new-place';
+  placeId: string;
+  name: string;
+  address: string | null;
+  /** The day it was submitted, in Helsinki. */
+  submittedOn: CalendarDate;
+};
+
+/** Which submission to approve or reject. */
+export type SubmissionRef = Pick<Submission, 'kind' | 'placeId'>;
+
+/**
+ * The submissions waiting for approval, oldest first: all of them for an Organizer, one's own
+ * for a Participant, none for a reader with no login. Row-level security decides which.
+ */
+export async function listSubmissions(client: SupabaseClient): Promise<Submission[]> {
+  const { data, error } = await client
+    .from('places')
+    .select('id, name, address, created_at')
+    .eq('status', 'pending')
+    .order('created_at')
+    .order('id');
+  if (error) throw error;
+  return data.map((place) => ({
+    kind: 'new-place',
+    placeId: place.id,
+    name: place.name,
+    address: place.address,
+    submittedOn: helsinkiCalendarDate(new Date(place.created_at)),
+  }));
+}
+
+/** The submission no longer waits: another Organizer has approved or rejected it already. */
+export class SubmissionGone extends Error {
+  constructor(options?: ErrorOptions) {
+    super('This submission is no longer waiting for approval.', options);
+    this.name = 'SubmissionGone';
+  }
+}
+
+// Postgres "no_data_found": the approve and reject functions found nothing waiting.
+const NO_DATA_FOUND = 'P0002';
+
+/** How the database approves or rejects a pending Place, and what a refusal is called. */
+const SUBMISSION_DECISIONS = {
+  approve: { databaseFunction: 'approve_place', refused: 'approve submissions' },
+  reject: { databaseFunction: 'reject_place', refused: 'reject submissions' },
+} as const;
+
+async function decideSubmission(client: SupabaseClient, decision: keyof typeof SUBMISSION_DECISIONS, placeId: string) {
+  const { databaseFunction, refused } = SUBMISSION_DECISIONS[decision];
+  // No pending Place can have a malformed id: as getPlace, nothing waits by that id.
+  if (!UUID_PATTERN.test(placeId)) throw new SubmissionGone();
+  const { error } = await client.rpc(databaseFunction, { place_id: placeId });
+  if (!error) return;
+  if (error.code === NO_DATA_FOUND) throw new SubmissionGone({ cause: error });
+  throw refusedOr(error, refused);
+}
+
+/**
+ * Approves a submission: a pending Place becomes public. Organizers only (WriteRefused for
+ * anyone else); any Organizer may approve any submission. A Place that would be a second copy
+ * of one on the map is refused with DuplicatePlace (ADR-0013).
+ */
+export async function approveSubmission(client: SupabaseClient, submission: SubmissionRef): Promise<void> {
+  await decideSubmission(client, 'approve', submission.placeId);
+}
+
+/** Rejects a submission: a pending Place is deleted. Organizers only, as approveSubmission. */
+export async function rejectSubmission(client: SupabaseClient, submission: SubmissionRef): Promise<void> {
+  await decideSubmission(client, 'reject', submission.placeId);
+}
+
+/** A description as it is stored: no spaces around it, and none at all rather than an empty one. */
+function tidyDescription(description: string | null): string | null {
+  const tidy = description?.trim() ?? '';
+  return tidy === '' ? null : tidy;
+}
+
+/** The columns a PlaceChange sets; a field left out is not sent, so the database keeps it. */
+function placeColumns(change: PlaceChange): Record<string, unknown> {
+  // A point may change one coordinate at a time; whichever is given must be on the map.
+  if (change.latitude !== undefined || change.longitude !== undefined) {
+    checkPoint(change.latitude ?? 0, change.longitude ?? 0);
+  }
+  const columns = {
+    name: change.name === undefined ? undefined : checkedName(change.name),
+    address: change.address === undefined ? undefined : checkedAddress(change.address),
+    latitude: change.latitude,
+    longitude: change.longitude,
+    description: change.description === undefined ? undefined : tidyDescription(change.description),
+    indoor_outdoor: change.indoorOutdoor,
+    rain_shelter: change.rainShelter,
+    seating: change.seating,
+    toilet_or_cafe: change.toiletOrCafe,
+    transport_stop: change.transportStop,
+  };
+  return Object.fromEntries(Object.entries(columns).filter(([, value]) => value !== undefined));
+}
+
+/**
+ * The reviewed list of Places and Past meetup dates taken from the club's WhatsApp
+ * export (ADR-0006). Names, points and dates only: no member names, phone numbers
+ * or message text.
+ */
+export type SeedList = {
+  places: {
+    name: string;
+    latitude: number;
+    longitude: number;
+    pastMeetups: CalendarDate[];
+  }[];
+};
+
+type SeedPlace = SeedList['places'][number];
+
+const SEED_LIST_KEYS = ['places'];
+const SEED_PLACE_KEYS = ['name', 'latitude', 'longitude', 'pastMeetups'];
+
+/**
+ * Checks a parsed seed list file. Anything beyond names, points and dates is refused,
+ * so text copied from the chat cannot slip into the database or the repository.
+ */
+export function parseSeedList(data: unknown, today: Date = new Date()): SeedList {
+  if (!isRecord(data) || !Array.isArray(data.places)) throw new Error('A seed list needs a "places" array.');
+  refuseOtherKeys(data, SEED_LIST_KEYS, 'the seed list');
+  const places = data.places.map((entry, index) => parseSeedPlace(entry, index, helsinkiCalendarDate(today)));
+  // A second entry would be matched to the first by name and its point dropped without a word.
+  const seen = new Set<string>();
+  for (const { name } of places) {
+    if (seen.has(nameKey(name))) throw new Error(`"${name}" is in the seed list twice; merge its dates into one entry.`);
+    seen.add(nameKey(name));
+  }
+  return { places };
+}
+
+const helsinkiDateParts = new Intl.DateTimeFormat('en', {
+  timeZone: 'Europe/Helsinki',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * The date in Helsinki, where the club meets, as "YYYY-MM-DD".
+ * Built from its parts: no locale writes that shape by a rule one can rely on.
+ */
+function helsinkiCalendarDate(moment: Date): CalendarDate {
+  const parts = helsinkiDateParts.formatToParts(moment);
+  const part = (type: 'year' | 'month' | 'day') => parts.find((p) => p.type === type)!.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
+function parseSeedPlace(entry: unknown, index: number, today: CalendarDate): SeedPlace {
+  const where = `places[${index}]`;
+  if (!isRecord(entry)) throw new Error(`${where} must be an object.`);
+  refuseOtherKeys(entry, SEED_PLACE_KEYS, where);
+  const { name, latitude, longitude, pastMeetups } = entry;
+  if (typeof name !== 'string' || name.trim() === '') throw new Error(`${where}.name must be a non-empty string.`);
+  if (!isNumberBetween(latitude, -90, 90)) throw new Error(`${where}.latitude must be a number from -90 to 90.`);
+  if (!isNumberBetween(longitude, -180, 180)) throw new Error(`${where}.longitude must be a number from -180 to 180.`);
+  if (!Array.isArray(pastMeetups)) throw new Error(`${where}.pastMeetups must be an array of dates.`);
+  for (const date of pastMeetups) {
+    if (!isCalendarDate(date)) throw new Error(`${where}.pastMeetups has "${date}", which is not a YYYY-MM-DD date.`);
+    // The list is the club's history, so a date after today can only be a typo, such as 2062 for 2026.
+    // "YYYY-MM-DD" strings compare the same way as the dates they name.
+    if (date > today) throw new Error(`${where}.pastMeetups has "${date}", which has not come yet.`);
+  }
+  return { name: tidyName(name), latitude, longitude, pastMeetups };
+}
+
+/**
+ * A name as it is stored: no spaces around it, single spaces inside, and letters such as
+ * "ö" as one character (NFC), since macOS may save them as "o" plus a combining mark.
+ */
+function tidyName(name: string): string {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ');
+}
+
+/** What two Place names are compared by: capital letters and extra spaces don't count. */
+function nameKey(name: string): string {
+  return tidyName(name).toLowerCase();
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function refuseOtherKeys(value: Record<string, unknown>, allowed: string[], where: string) {
+  const other = Object.keys(value).filter((key) => !allowed.includes(key));
+  if (other.length) throw new Error(`${where} may hold only ${allowed.join(', ')}; found ${other.join(', ')}.`);
+}
+
+function isNumberBetween(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function isCalendarDate(value: unknown): value is CalendarDate {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  // Round-tripping through Date catches days that don't exist, such as 30 February.
+  return new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+}
+
+/**
+ * Loads a SeedList. Seeded Places are approved, with every attribute "not known yet".
+ * Safe to run again: an approved Place is matched by name, ignoring capital letters and
+ * extra spaces, and left as it is (its point
+ * included, since people may have edited it), a Past meetup by Place and date.
+ * Needs a client that may write Places and Past meetups.
+ */
+export async function seedPlaces(
+  client: SupabaseClient,
+  list: SeedList,
+): Promise<{ placesAdded: number; pastMeetupsAdded: number }> {
+  let placesAdded = 0;
+  let pastMeetupsAdded = 0;
+  const approved = await approvedPlaceIdsByName(client);
+  for (const seed of list.places) {
+    // parseSeedList already tidies names, but a list built in code may not have gone through it.
+    const name = tidyName(seed.name);
+    let placeId = approved.get(nameKey(name)) ?? null;
+    if (placeId === null) {
+      placeId = await addSeededPlace(client, { ...seed, name });
+      // A later entry of the same name goes to this Place, not to a second one.
+      approved.set(nameKey(name), placeId);
+      placesAdded++;
+    }
+    if (seed.pastMeetups.length === 0) continue;
+    // Skipped duplicates are not returned, so what comes back is what was added.
+    const { data, error } = await client
+      .from('past_meetups')
+      .upsert(
+        seed.pastMeetups.map((date) => ({ place_id: placeId, date })),
+        { onConflict: 'place_id,date', ignoreDuplicates: true },
+      )
+      .select('id');
+    if (error) throw error;
+    pastMeetupsAdded += data.length;
+  }
+  return { placesAdded, pastMeetupsAdded };
+}
+
+// Only approved Places match: a Participant's pending Place of the same name keeps waiting
+// for an Organizer, and the seeded one is added next to it as a duplicate to merge later.
+// Names are compared by nameKey, which the database can't do with a plain filter, so all
+// approved names are read once. Duplicate names are allowed (an Organizer merges them
+// later); the oldest one is the match.
+async function approvedPlaceIdsByName(client: SupabaseClient): Promise<Map<string, string>> {
+  const { data, error } = await client
+    .from('places')
+    .select('id, name')
+    .eq('status', 'approved')
+    .order('created_at', { ascending: false })
+    // Places added in one statement share created_at; the id decides between them, so every run picks the same one.
+    .order('id', { ascending: false });
+  if (error) throw error;
+  // Newest first, so the oldest Place of a name (the lowest id on a tie) is written last and wins.
+  return new Map(data.map((place) => [nameKey(place.name), place.id]));
+}
+
+async function addSeededPlace(client: SupabaseClient, seed: SeedPlace): Promise<string> {
+  const { data, error } = await client
+    .from('places')
+    .insert({ name: seed.name, latitude: seed.latitude, longitude: seed.longitude, status: 'approved' })
+    .select('id')
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
+export type Season = 'all-year' | 'outdoor-season';
+
+/**
+ * Club rule (ADR-0007): the club meets outdoors May to September, indoors only otherwise.
+ * Keep it one unbroken run of months in order: outdoorSeasonText names only the first and last.
+ */
+export const OUTDOOR_SEASON_MONTHS = [5, 6, 7, 8, 9];
+
+/** Season is derived from indoor/outdoor, never stored (ADR-0007). */
+export function seasonOf(indoorOutdoor: IndoorOutdoor): Season | null {
+  if (indoorOutdoor === 'indoor') return 'all-year';
+  if (indoorOutdoor === 'outdoor') return 'outdoor-season';
+  return null;
+}
+
+// The club meets in Helsinki, so the month is Helsinki's, wherever the code runs.
+const helsinkiMonth = new Intl.DateTimeFormat('en', { timeZone: 'Europe/Helsinki', month: 'numeric' });
+
+export function isOutOfSeason(indoorOutdoor: IndoorOutdoor, date: Date): boolean {
+  if (seasonOf(indoorOutdoor) !== 'outdoor-season') return false;
+  return !OUTDOOR_SEASON_MONTHS.includes(Number(helsinkiMonth.format(date)));
+}
+
+const monthName = new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' });
+
+/** The outdoor season for people to read, e.g. "May–September", built from the club rule. */
+export function outdoorSeasonText(): string {
+  const name = (month: number) => monthName.format(Date.UTC(2000, month - 1, 1));
+  return `${name(OUTDOOR_SEASON_MONTHS[0])}–${name(OUTDOOR_SEASON_MONTHS[OUTDOOR_SEASON_MONTHS.length - 1])}`;
+}
