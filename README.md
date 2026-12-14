@@ -82,6 +82,12 @@ grant select (the_column) on public.places to anon, authenticated;
 grant insert (the_column), update (the_column) on public.places to authenticated;
 ```
 
+## Deployment
+
+Pull requests get a Vercel preview, and every merge to `main` applies new migrations to
+the cloud database and deploys to production, through GitHub Actions. How it works, and
+the one-time setup of secrets: [`docs/deployment.md`](docs/deployment.md).
+
 ## First version
 
 In scope: the map, the Place library (add, edit, view), and a Past meetup record of

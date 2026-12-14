@@ -42,3 +42,6 @@ whatsapp-export/
 # Next.js
 .next/
 next-env.d.ts
+
+# Vercel CLI link (vercel link / vercel pull)
+.vercel/
