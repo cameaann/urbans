@@ -71,14 +71,14 @@ hand in the SQL editor, the history doesn't know them and the first push would t
 run them again and fail. Check before the first merge:
 
 ```sh
-npx supabase migration list --db-url "<session pooler connection string>"
+npx supabase migration list --remote="<session pooler connection string>"
 ```
 
 Every migration that is already in the cloud database must show in the *Remote*
 column. For any that is there but not listed, mark it applied without running it:
 
 ```sh
-npx supabase migration repair --status applied 20261127000000 --db-url "<...>"
+npx supabase migration repair --status applied 20261127000000 --remote="<...>"
 ```
 
 Leave out the migrations that are really missing (such as `20261213000000_place_seed_key`):

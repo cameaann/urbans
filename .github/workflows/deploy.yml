@@ -80,7 +80,7 @@ jobs:
           {
             echo '### Migrations that merging this PR would apply'
             echo '```'
-            npx supabase db push --dry-run --db-url "$SUPABASE_DB_URL" 2>&1
+            npx supabase db push --dry-run --remote="$SUPABASE_DB_URL" 2>&1
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
@@ -134,7 +134,7 @@ jobs:
       - name: Apply migrations to the cloud database
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: npx supabase db push --db-url "$SUPABASE_DB_URL"
+        run: npx supabase db push --remote="$SUPABASE_DB_URL"
       - name: Deploy
         id: deploy
         run: |
