@@ -1,0 +1,143 @@
+# Checks every change, gives each pull request a Vercel preview, and ships main to production.
+#
+#   pull request → typecheck + tests, preview deployment (link in a PR comment),
+#                  and a dry run of the migrations production would get
+#   push to main → typecheck + tests, then build, apply migrations to the cloud
+#                  database, and deploy to production — in that order, so the new
+#                  code never runs against a database that lacks its migrations
+#
+# Vercel's own Git deployments are off (vercel.json), so each change deploys once, from here.
+# Secrets it needs, and how to get them: docs/deployment.md.
+
+name: Deploy
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+  # Supabase's anonymous usage reporting; off in CI.
+  SUPABASE_TELEMETRY_DISABLED: '1'
+
+jobs:
+  check:
+    name: Typecheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # The tests run against a local Supabase, with every migration and supabase/seed.sql applied.
+      # Services the tests don't use are left out to start faster.
+      - name: Start local Supabase
+        run: npx supabase start -x studio,imgproxy,vector,logflare,edge-runtime,supavisor
+      - run: npm test
+      - name: Stop local Supabase
+        if: always()
+        run: npx supabase stop --no-backup
+
+  preview:
+    name: Preview deployment
+    # Pull requests from forks get no secrets, so they get the checks but no preview.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --global vercel@latest
+      # Read only: lists the migrations that merging would apply to the cloud database.
+      - name: Migrations production would get (dry run)
+        # Informational: a failure here shows in the run but doesn't hold back the preview.
+        continue-on-error: true
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -o pipefail
+          {
+            echo '### Migrations that merging this PR would apply'
+            echo '```'
+            npx supabase db push --dry-run --db-url "$SUPABASE_DB_URL" 2>&1
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: vercel pull --yes --environment=preview --token=${{ secrets.VERCEL_TOKEN }}
+      - run: vercel build --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Deploy
+        id: deploy
+        run: |
+          url=$(vercel deploy --prebuilt --token=${{ secrets.VERCEL_TOKEN }})
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Link the preview on the pull request
+        uses: actions/github-script@v7
+        env:
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        with:
+          script: |
+            const marker = '<!-- vercel-preview -->';
+            const body = `${marker}\nPreview of ${context.payload.pull_request.head.sha.slice(0, 7)}: ${process.env.PREVIEW_URL}\n\nThe preview reads the production database. Migrations in this PR are not applied to it until the PR is merged.`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number, per_page: 100 });
+            const mine = comments.find((c) => c.body?.startsWith(marker));
+            if (mine) await github.rest.issues.updateComment({ owner, repo, comment_id: mine.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+
+  production:
+    name: Production deployment
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    # One production deployment at a time, and a running one is never cut off halfway.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --global vercel@latest
+      - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      # Built before migrating, so a build that fails leaves the database untouched.
+      - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      # Applies only the migrations the cloud database does not have yet.
+      - name: Apply migrations to the cloud database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: npx supabase db push --db-url "$SUPABASE_DB_URL"
+      - name: Deploy
+        id: deploy
+        run: |
+          url=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Production: $url" >> "$GITHUB_STEP_SUMMARY"
