@@ -22,12 +22,33 @@ export type MapPlace = {
  * row-level security lets it read (its own for a Participant, all for an Organizer).
  */
 export async function listPlacesForMap(client: SupabaseClient): Promise<MapPlace[]> {
-  const { data, error } = await client
-    .from('places')
-    .select('id, name, latitude, longitude, status')
-    .order('name');
-  if (error) throw error;
-  return data;
+  return readAllRows((from, to) =>
+    client.from('places').select('id, name, latitude, longitude, status').order('name').order('id').range(from, to),
+  );
+}
+
+/**
+ * Rows per request. The API returns at most `max_rows` (1000, in supabase/config.jsonc and the
+ * cloud default) and cuts the rest without an error, so every list is read in pages.
+ * A page shorter than this is the last one, so it must not be more than `max_rows`.
+ */
+export const PAGE_ROWS = 1000;
+
+/**
+ * Every row of a read, page by page (issue #18). `page` reads rows from..to, both included,
+ * and must order them fully (end with a unique column such as id), so that no row falls
+ * between two pages.
+ */
+async function readAllRows<Row>(
+  page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: PostgrestError | null }>,
+): Promise<Row[]> {
+  const rows: Row[] = [];
+  for (;;) {
+    const { data, error } = await page(rows.length, rows.length + PAGE_ROWS - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < PAGE_ROWS) return rows;
+  }
 }
 
 export type IndoorOutdoor = 'indoor' | 'outdoor' | null;
@@ -106,12 +127,15 @@ export type PlacePastMeetupHistory = {
  */
 export async function listPlacesNotVisitedForAWhile(client: SupabaseClient): Promise<PlacePastMeetupHistory[]> {
   // The club meets only at approved Places, so a pending one is no choice for the next meetup.
-  const { data, error } = await client
-    .from('places')
-    .select('id, name, past_meetups (date)')
-    .eq('status', 'approved')
-    .order('name');
-  if (error) throw error;
+  const data = await readAllRows((from, to) =>
+    client
+      .from('places')
+      .select('id, name, past_meetups (date)')
+      .eq('status', 'approved')
+      .order('name')
+      .order('id')
+      .range(from, to),
+  );
   const places = data.map((place) => ({
     id: place.id,
     name: place.name,
@@ -371,13 +395,15 @@ export type SubmissionRef = Pick<Submission, 'kind' | 'placeId'>;
  * for a Participant, none for a reader with no login. Row-level security decides which.
  */
 export async function listSubmissions(client: SupabaseClient): Promise<Submission[]> {
-  const { data, error } = await client
-    .from('places')
-    .select('id, name, address, created_at')
-    .eq('status', 'pending')
-    .order('created_at')
-    .order('id');
-  if (error) throw error;
+  const data = await readAllRows((from, to) =>
+    client
+      .from('places')
+      .select('id, name, address, created_at')
+      .eq('status', 'pending')
+      .order('created_at')
+      .order('id')
+      .range(from, to),
+  );
   return data.map((place) => ({
     kind: 'new-place',
     placeId: place.id,
@@ -560,10 +586,14 @@ function isCalendarDate(value: unknown): value is CalendarDate {
 
 /**
  * Loads a SeedList. Seeded Places are approved, with every attribute "not known yet".
- * Safe to run again: an approved Place is matched by name, ignoring capital letters and
- * extra spaces, and left as it is (its point
- * included, since people may have edited it), a Past meetup by Place and date.
- * Needs a client that may write Places and Past meetups.
+ * Safe to run again (issue #18):
+ * - A Place the seed added before is found by the entry it came from (its seed key, the
+ *   entry's name compared by nameKey), so an Organizer may rename or move it in the meantime.
+ * - Otherwise an approved Place is matched by name, ignoring capital letters and extra spaces,
+ *   and remembered as this entry's Place from then on.
+ * - A matched Place is left as it is, point and name included, since people may have edited it.
+ * - A Past meetup is matched by Place and date.
+ * Needs a client that may write Places and Past meetups (the service key).
  */
 export async function seedPlaces(
   client: SupabaseClient,
@@ -571,16 +601,28 @@ export async function seedPlaces(
 ): Promise<{ placesAdded: number; pastMeetupsAdded: number }> {
   let placesAdded = 0;
   let pastMeetupsAdded = 0;
-  const approved = await approvedPlaceIdsByName(client);
+  const { bySeedKey, approvedByName } = await placesForSeedMatching(client);
   for (const seed of list.places) {
     // parseSeedList already tidies names, but a list built in code may not have gone through it.
     const name = tidyName(seed.name);
-    let placeId = approved.get(nameKey(name)) ?? null;
+    const seedKey = nameKey(name);
+    let placeId = bySeedKey.get(seedKey) ?? null;
     if (placeId === null) {
-      placeId = await addSeededPlace(client, { ...seed, name });
+      const match = approvedByName.get(seedKey);
+      if (match) {
+        placeId = match.id;
+        // Remember the match, so a rename later does not lose it. A Place that another entry
+        // already claimed keeps that entry's key, and this entry finds it by name again.
+        if (match.seedKey === null) {
+          await claimForSeedEntry(client, placeId, seedKey);
+          match.seedKey = seedKey;
+        }
+      } else {
+        placeId = await addSeededPlace(client, { ...seed, name }, seedKey);
+        placesAdded++;
+      }
       // A later entry of the same name goes to this Place, not to a second one.
-      approved.set(nameKey(name), placeId);
-      placesAdded++;
+      bySeedKey.set(seedKey, placeId);
     }
     if (seed.pastMeetups.length === 0) continue;
     // Skipped duplicates are not returned, so what comes back is what was added.
@@ -597,28 +639,51 @@ export async function seedPlaces(
   return { placesAdded, pastMeetupsAdded };
 }
 
-// Only approved Places match: a Participant's pending Place of the same name keeps waiting
-// for an Organizer, and the seeded one is added next to it as a duplicate to merge later.
-// Names are compared by nameKey, which the database can't do with a plain filter, so all
-// approved names are read once. Duplicate names are allowed (an Organizer merges them
-// later); the oldest one is the match.
-async function approvedPlaceIdsByName(client: SupabaseClient): Promise<Map<string, string>> {
-  const { data, error } = await client
-    .from('places')
-    .select('id, name')
-    .eq('status', 'approved')
-    .order('created_at', { ascending: false })
-    // Places added in one statement share created_at; the id decides between them, so every run picks the same one.
-    .order('id', { ascending: false });
-  if (error) throw error;
+type SeedMatch = { id: string; seedKey: string | null };
+
+// Names are compared by nameKey, which the database can't do with a plain filter, so every
+// Place is read once, in pages (the API cuts a read at 1000 rows).
+// Only approved Places match by name: a Participant's pending Place of the same name keeps
+// waiting for an Organizer, and the seeded one is added next to it as a duplicate to merge
+// later. Of approved Places with the same name, the oldest one is the match.
+async function placesForSeedMatching(
+  client: SupabaseClient,
+): Promise<{ bySeedKey: Map<string, string>; approvedByName: Map<string, SeedMatch> }> {
+  const places = await readAllRows<{ id: string; name: string; status: PlaceStatus; seed_key: string | null }>(
+    (from, to) =>
+      client
+        .from('places')
+        .select('id, name, status, seed_key')
+        .order('created_at', { ascending: false })
+        // Places added in one statement share created_at; the id decides between them, so every run picks the same one.
+        .order('id', { ascending: false })
+        .range(from, to),
+  );
+  const bySeedKey = new Map<string, string>();
+  const approvedByName = new Map<string, SeedMatch>();
   // Newest first, so the oldest Place of a name (the lowest id on a tie) is written last and wins.
-  return new Map(data.map((place) => [nameKey(place.name), place.id]));
+  for (const place of places) {
+    if (place.seed_key !== null) bySeedKey.set(place.seed_key, place.id);
+    if (place.status === 'approved') approvedByName.set(nameKey(place.name), { id: place.id, seedKey: place.seed_key });
+  }
+  return { bySeedKey, approvedByName };
 }
 
-async function addSeededPlace(client: SupabaseClient, seed: SeedPlace): Promise<string> {
+async function claimForSeedEntry(client: SupabaseClient, placeId: string, seedKey: string): Promise<void> {
+  const { error } = await client.from('places').update({ seed_key: seedKey }).eq('id', placeId).is('seed_key', null);
+  if (error) throw error;
+}
+
+async function addSeededPlace(client: SupabaseClient, seed: SeedPlace, seedKey: string): Promise<string> {
   const { data, error } = await client
     .from('places')
-    .insert({ name: seed.name, latitude: seed.latitude, longitude: seed.longitude, status: 'approved' })
+    .insert({
+      name: seed.name,
+      latitude: seed.latitude,
+      longitude: seed.longitude,
+      status: 'approved',
+      seed_key: seedKey,
+    })
     .select('id')
     .single();
   if (error) throw error;

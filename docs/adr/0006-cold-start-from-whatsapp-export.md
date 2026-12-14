@@ -44,7 +44,9 @@ place names and dates, with no member names, phone numbers or message text.
   run again as the list grows. It matches an **approved** Place by name, ignoring
   capital letters and extra spaces, and leaves
   it as it is, point included, because people may have edited it since; a Past
-  meetup is matched by Place and date. A pending Place of the same name is not
+  meetup is matched by Place and date. Each Place it adds or matches remembers
+  its list entry (`seed_key`, issue #18), so a later run still finds it after an
+  Organizer renames or moves it, instead of adding a copy under the old name. A pending Place of the same name is not
   matched: the seeded Place is added as a duplicate, to be merged by an Organizer.
   Seeded Places are approved at once, like an Organizer's own changes
   ([ADR-0009](0009-organizers-approve-participant-changes.md)).
