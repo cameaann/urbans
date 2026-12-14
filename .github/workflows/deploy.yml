@@ -130,11 +130,12 @@ jobs:
       - run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
       # Built before migrating, so a build that fails leaves the database untouched.
       - run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
-      # Applies only the migrations the cloud database does not have yet.
+      # Applies only the migrations the cloud database does not have yet. --yes because CI has
+      # no terminal to confirm in; merging to main is the confirmation.
       - name: Apply migrations to the cloud database
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: npx supabase db push --remote="$SUPABASE_DB_URL"
+        run: npx supabase db push --yes --remote="$SUPABASE_DB_URL"
       - name: Deploy
         id: deploy
         run: |
