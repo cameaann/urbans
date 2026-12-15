@@ -82,6 +82,18 @@ grant select (the_column) on public.places to anon, authenticated;
 grant insert (the_column), update (the_column) on public.places to authenticated;
 ```
 
+### Adding a table
+
+Neither the cloud project nor the local Supabase grants a new table to the Data API
+roles by itself (`auto_expose_new_tables` is off in `supabase/config.jsonc`, as in the
+cloud). Its migration grants what each role uses, next to its row-level security
+policies, for example:
+
+```sql
+grant select on public.the_table to anon, authenticated;
+grant select, insert, update, delete on public.the_table to service_role;
+```
+
 ## Deployment
 
 Pull requests get a Vercel preview, and every merge to `main` applies new migrations to
