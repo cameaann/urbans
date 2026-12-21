@@ -97,6 +97,22 @@ export type Point = { latitude: number; longitude: number };
  */
 export type PlaceStatus = 'approved' | 'pending';
 
+/** The one optional picture of a Place, a photo or a sketch, with its author's name (ADR-0008). */
+export type PlaceImage = {
+  /** Its public address in Supabase Storage. */
+  url: string;
+  /** Shown on the card: "by Anna". */
+  author: string;
+};
+
+/** The Supabase Storage bucket that holds Place images; public, so an image opens by its URL. */
+export const PLACE_IMAGES_BUCKET = 'place-images';
+
+/** The public address of a stored Place image. */
+export function placeImageUrl(client: SupabaseClient, path: string): string {
+  return client.storage.from(PLACE_IMAGES_BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
 export type Place = {
   id: string;
   name: string;
@@ -109,6 +125,8 @@ export type Place = {
   address: string | null;
   description: string | null;
   attributes: PlaceAttributes;
+  /** Null for a Place without an image yet. */
+  image: PlaceImage | null;
   /** Newest first. */
   pastMeetups: PastMeetup[];
 };
@@ -164,7 +182,7 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
   const { data, error } = await client
     .from('places')
     .select(
-      'id, name, status, latitude, longitude, address, description, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop, past_meetups (date, instagram_url)',
+      'id, name, status, latitude, longitude, address, description, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop, image_path, image_author, past_meetups (date, instagram_url)',
     )
     .eq('id', id)
     .order('date', { referencedTable: 'past_meetups', ascending: false })
@@ -185,6 +203,8 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
       toiletOrCafe: data.toilet_or_cafe,
       transportStop: data.transport_stop,
     },
+    // The database never keeps an image without its author (places_image_has_author_and_consent).
+    image: data.image_path ? { url: placeImageUrl(client, data.image_path), author: data.image_author } : null,
     pastMeetups: data.past_meetups.map((meetup) => ({ date: meetup.date, instagramUrl: meetup.instagram_url })),
   };
 }

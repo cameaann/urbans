@@ -9,6 +9,7 @@ import {
   type Place,
   type PlaceAttributes,
   type PlaceChange,
+  type PlaceImage,
 } from '@/lib/place-library';
 
 type TileState = 'yes' | 'no' | 'unknown';
@@ -208,12 +209,42 @@ function AttributeChoices({
   );
 }
 
+/**
+ * The image at the top of the card, always with its author's name (ADR-0008), or a shorter
+ * empty slot. `changeHref`: the page that adds, replaces or removes it, for someone who may.
+ */
+export function PlaceImageSlot({ image, placeName, changeHref }: { image: PlaceImage | null; placeName: string; changeHref?: string }) {
+  if (!image) {
+    return (
+      <div className="place-image place-image-empty">
+        <span className="round-icon">
+          <Icon name="camera" size={20} />
+        </span>
+        {changeHref ? <Link href={changeHref}>Add an image</Link> : <span>No image yet</span>}
+      </div>
+    );
+  }
+  return (
+    <figure className="place-image place-image-shown">
+      {/* A stored image is already reduced (issue #11), so it needs no resizing service in front of it. */}
+      <img src={image.url} alt={placeName} />
+      <figcaption>by {image.author}</figcaption>
+      {changeHref && (
+        <Link href={changeHref} className="round-icon change-image" aria-label="Change image" title="Change image">
+          <Icon name="camera" size={18} />
+        </Link>
+      )}
+    </figure>
+  );
+}
+
 /** The Place card: image slot, name, indoor or outdoor with its season, attribute tiles, description, Past meetups. */
 export function PlaceCard({
   place,
   today,
   setAttribute,
   editHref,
+  imageHref,
 }: {
   place: Place;
   today: Date;
@@ -221,17 +252,14 @@ export function PlaceCard({
   setAttribute?: SetAttributeAction;
   /** The page that edits the Place's name, point and description, for someone who may. */
   editHref?: string;
+  /** The page that adds, replaces or removes the Place image, for someone who may. */
+  imageHref?: string;
 }) {
   const tiles = tilesFor(place.attributes);
   return (
     <article className="place-card">
       <div className="card-block place-intro">
-        <div className="place-image place-image-empty">
-          <span className="round-icon">
-            <Icon name="camera" size={20} />
-          </span>
-          <span>No image yet</span>
-        </div>
+        <PlaceImageSlot image={place.image} placeName={place.name} changeHref={imageHref} />
         {/* Only its author and Organizers can see a pending Place; the mark tells them it is not public yet. */}
         {place.status === 'pending' && <p className="waiting-mark">Waiting for approval</p>}
         <div className="place-title">

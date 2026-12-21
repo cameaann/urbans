@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useActionState, useRef } from 'react';
 import { Icon } from '@/components/icons';
-import { INDOOR_OUTDOOR_FIELD, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
+import { INDOOR_OUTDOOR_FIELD, PlaceImageSlot, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
 import type { Place, PlaceAttributes } from '@/lib/place-library';
 import { PointFields } from '../../../point-picker';
 import type { PlaceFormResult } from '../../actions';
@@ -37,12 +37,8 @@ export function EditPlaceForm({
     <form action={formAction} className="place-card place-card-form">
       <PlaceFormError result={result} />
       <div className="card-block place-intro">
-        <div className="place-image place-image-empty">
-          <span className="round-icon">
-            <Icon name="camera" size={20} />
-          </span>
-          <span>No image yet</span>
-        </div>
+        {/* The image is changed on its own page, since a file is sent apart from the rest. */}
+        <PlaceImageSlot image={place.image} placeName={place.name} />
         <label htmlFor="place-name" className="visually-hidden">
           Name
         </label>

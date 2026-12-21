@@ -14,6 +14,7 @@ const steps: Place = {
   address: 'Unioninkatu 29, 00170 Helsinki',
   description: 'Wide steps above Senate Square.',
   attributes: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true },
+  image: null,
   pastMeetups: [],
 };
 

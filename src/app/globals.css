@@ -894,3 +894,57 @@ body {
 .place-card-form .form-actions {
   margin-top: 10px;
 }
+
+/* The Place image (issue #11): large at the top of the card, its author's name over its foot. */
+.place-image-shown {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  background: #e9ede6;
+}
+
+.place-image-shown img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+}
+
+.place-image-shown figcaption {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(18, 22, 20, 0.62);
+  color: #fff;
+  font-size: 13px;
+}
+
+.change-image {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  text-decoration: none;
+}
+
+.change-image:hover,
+.change-image:focus-visible {
+  background: #eef2ee;
+}
+
+/* The page that adds, replaces or removes the Place image. */
+.place-image-form {
+  display: grid;
+  gap: 12px;
+}
+
+.place-image-form .consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.place-image-form .consent input {
+  margin-top: 4px;
+}

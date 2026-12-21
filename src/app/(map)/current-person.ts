@@ -60,3 +60,14 @@ export const NOT_SAVED_NOTICE = 'not-saved';
 
 /** What a Place form says when saving failed for a reason the person cannot do anything about. */
 export const SAVE_FAILED = 'Not saved: something went wrong on our side. Please try again.';
+
+/**
+ * Whether to show this person the controls that add, replace or remove a Place image. For now
+ * only an Organizer's, which shows at once (issue #11); the database refuses anyone else.
+ */
+export function canChangePlaceImage(person: SignedInPerson | null): boolean {
+  return person?.role === 'organizer';
+}
+
+/** What someone who may not change a Place image is told. */
+export const ONLY_ORGANIZERS_CHANGE_IMAGES = 'Only Organizers can add or change a Place image for now.';
