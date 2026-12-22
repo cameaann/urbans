@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import { useRef, useState } from 'react';
-import { Icon } from '@/components/icons';
-import type { PlaceImage } from '@/lib/place-library';
+import { useRef, useState } from "react";
+import { Icon } from "@/components/icons";
+import type { PlaceImage } from "@/lib/place-library";
 
 /**
  * The Place image inside the edit form, for an Organizer (issue #11): the image slot is the
@@ -27,11 +27,11 @@ export function PlaceImageField({
   // The file just chosen, as a preview, before it is sent.
   const [chosen, setChosen] = useState<string | null>(null);
   const [removed, setRemoved] = useState(false);
-  const [author, setAuthor] = useState(typedAuthor ?? '');
+  const [author, setAuthor] = useState(typedAuthor ?? "");
   const current = removed ? null : image;
   const shownUrl = chosen ?? current?.url ?? null;
   // The credit as it will show; the image there now keeps its own until a new one is chosen.
-  const shownAuthor = chosen ? author.trim() : current?.author ?? '';
+  const shownAuthor = chosen ? author.trim() : (current?.author ?? "");
 
   function choose(file: File | undefined) {
     // The previous preview is no longer shown, so its memory is let go.
@@ -43,7 +43,7 @@ export function PlaceImageField({
   function remove() {
     if (chosen) {
       // Only the file just chosen goes: the image there before shows again.
-      if (fileField.current) fileField.current.value = '';
+      if (fileField.current) fileField.current.value = "";
       choose(undefined);
     } else {
       setRemoved(true);
@@ -52,51 +52,62 @@ export function PlaceImageField({
 
   return (
     <div className="image-field">
-      {/* The slot where the image goes is where it is chosen: the whole slot opens the file picker. */}
-      <label className={`place-image image-picker${shownUrl ? ' image-picker-shown' : ''}`}>
-        <input
-          ref={fileField}
-          name="image"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          aria-label={current ? 'Choose a new image' : 'Choose an image'}
-          onChange={(event) => choose(event.currentTarget.files?.[0])}
-        />
-        {shownUrl ? (
-          <>
-            <img src={shownUrl} alt={placeName} />
-            {shownAuthor && <span className="image-picker-credit">by {shownAuthor}</span>}
-            <span className="image-picker-change">
-              <Icon name="camera" size={16} />
-              Change
-            </span>
-          </>
-        ) : (
-          <span className="image-picker-empty">
-            <span className="round-icon">
-              <Icon name="camera" size={20} />
-            </span>
-            <strong>Add an image</strong>
-            <span>A photo or a sketch of the Place</span>
-          </span>
-        )}
-      </label>
-      {shownUrl && (
-        <button
-          type="button"
-          className="round-icon remove-image-button"
-          onClick={remove}
-          aria-label={chosen ? 'Do not use this image' : 'Remove the image'}
-          title={chosen ? 'Do not use this image' : 'Remove the image'}
+      <div className={`image-slot${shownUrl ? " image-slot-removable" : ""}`}>
+        {/* The slot where the image goes is where it is chosen: the whole slot opens the file picker. */}
+        <label
+          className={`place-image image-picker${shownUrl ? " image-picker-shown" : ""}`}
         >
-          <Icon name="close" size={18} />
-        </button>
-      )}
+          <input
+            ref={fileField}
+            name="image"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label={current ? "Choose a new image" : "Choose an image"}
+            onChange={(event) => choose(event.currentTarget.files?.[0])}
+          />
+          {shownUrl ? (
+            <>
+              <img src={shownUrl} alt={placeName} />
+              {shownAuthor && (
+                <span className="image-picker-credit">by {shownAuthor}</span>
+              )}
+              <span className="image-picker-change">
+                <Icon name="camera" size={16} />
+                Change
+              </span>
+            </>
+          ) : (
+            <span className="image-picker-empty">
+              <span className="round-icon">
+                <Icon name="camera" size={20} />
+              </span>
+              <strong>Add an image</strong>
+              <span>A photo or a sketch of the Place</span>
+            </span>
+          )}
+        </label>
+        {shownUrl && (
+          // Next to Change, apart from the panel's close button, so the two are not confused.
+          <button
+            type="button"
+            className="remove-image-button"
+            onClick={remove}
+            aria-label={chosen ? "Do not use this image" : "Remove the image"}
+            title={chosen ? "Do not use this image" : "Remove the image"}
+          >
+            <Icon name="trash" size={16} />
+          </button>
+        )}
+      </div>
       {removed && <input type="hidden" name="image-remove" value="yes" />}
       {removed && (
         <p className="form-hint image-removed-note">
-          The image will be removed when you save.{' '}
-          <button type="button" className="text-button" onClick={() => setRemoved(false)}>
+          The image will be removed when you save.{" "}
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => setRemoved(false)}
+          >
             Keep it
           </button>
         </p>
@@ -120,7 +131,9 @@ export function PlaceImageField({
           </div>
           <label className="consent">
             <input type="checkbox" name="image-consent" value="yes" required />
-            <span>I made this, or its author agreed to it being shown here.</span>
+            <span>
+              I made this, or its author agreed to it being shown here.
+            </span>
           </label>
         </div>
       )}

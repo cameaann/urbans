@@ -922,23 +922,35 @@ body {
 }
 
 /* The image slot of the edit form, for an Organizer: the slot picks the file, author and confirmation unfold under it. */
-.image-field {
+.image-slot {
   position: relative;
 }
 
+/* The bin sits at the right of the slot's foot, Change just left of it. */
 .remove-image-button {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  bottom: 10px;
+  right: 10px;
   z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
   border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #a3352a;
+  font-size: 13px;
+  line-height: inherit;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(18, 22, 20, 0.18);
 }
 
 .remove-image-button:hover,
 .remove-image-button:focus-visible {
-  background: #eef2ee;
+  background: #fbeceb;
+}
+
+.image-slot-removable .image-picker-change {
+  right: 52px;
 }
 
 .image-removed-note {
