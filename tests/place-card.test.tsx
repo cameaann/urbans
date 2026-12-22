@@ -317,12 +317,12 @@ describe('Place image on the card', () => {
   });
 
   it('offers an Organizer to add an image, or to change the one there', () => {
-    render(<PlaceCard place={kaivopuisto} today={JULY} imageHref="/places/x/image" />);
-    expect(screen.getByRole('link', { name: 'Add an image' }).getAttribute('href')).toBe('/places/x/image');
+    render(<PlaceCard place={kaivopuisto} today={JULY} imageHref="/places/x/edit" />);
+    expect(screen.getByRole('link', { name: 'Add an image' }).getAttribute('href')).toBe('/places/x/edit');
     cleanup();
 
-    render(<PlaceCard place={withImage} today={JULY} imageHref="/places/x/image" />);
-    expect(screen.getByRole('link', { name: 'Change image' }).getAttribute('href')).toBe('/places/x/image');
+    render(<PlaceCard place={withImage} today={JULY} imageHref="/places/x/edit" />);
+    expect(screen.getByRole('link', { name: 'Change image' }).getAttribute('href')).toBe('/places/x/edit');
   });
 
   it('offers no change to someone who may not make one', () => {

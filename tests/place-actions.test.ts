@@ -1,13 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import sharp from 'sharp';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addPlace,
   approveSubmission,
   getPlace,
+  PLACE_IMAGES_BUCKET,
   rejectSubmission,
   type PlaceFormValues,
 } from '@/lib/place-library';
-import { CHANGES_NOT_SAVED, NOT_SAVED_NOTICE, refusedChangeText, SAVE_FAILED } from '@/app/(map)/current-person';
+import { CHANGES_NOT_SAVED, NOT_SAVED_NOTICE, ONLY_ORGANIZERS_CHANGE_IMAGES, refusedChangeText, SAVE_FAILED } from '@/app/(map)/current-person';
+import { NEEDS_CONSENT } from '@/lib/place-image';
 import { addPlaceAction, editPlaceAction, setPlaceAttributeAction } from '@/app/(map)/places/actions';
 import { deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
 
@@ -51,6 +54,11 @@ beforeEach(() => {
 });
 
 afterAll(async () => {
+  const admin = serviceRoleClient();
+  for (const placeId of created) {
+    const { data } = await admin.storage.from(PLACE_IMAGES_BUCKET).list(placeId);
+    if (data?.length) await admin.storage.from(PLACE_IMAGES_BUCKET).remove(data.map((file) => `${placeId}/${file.name}`));
+  }
   if (created.length) await serviceRoleClient().from('places').delete().in('id', created);
   await deleteTestUsers();
 });
@@ -180,5 +188,78 @@ describe('a Participant adds a Place while the database fails for a moment', () 
 
     expect(result.error).toBe(SAVE_FAILED);
     expect(result.typed).toMatchObject({ name: 'Test: lost?', address: ADDRESS });
+  });
+});
+
+/** An approved Place, with an Organizer signed in. */
+async function placeOfOrganizer() {
+  signedIn = await organizerClient();
+  const name = `Test: action image ${crypto.randomUUID()}`;
+  const { placeId } = await addPlace(signedIn, { name, latitude: 60.19, longitude: 24.96, address: ADDRESS });
+  created.push(placeId);
+  return { placeId, name };
+}
+
+async function photo(): Promise<Blob> {
+  const bytes = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#c49a7a' } }).jpeg().toBuffer();
+  return new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' });
+}
+
+/** The edit form with a new image chosen in its image slot. */
+async function withImage(form: FormData, author: string, consent: boolean): Promise<FormData> {
+  form.set('image', await photo());
+  form.set('image-author', author);
+  if (consent) form.set('image-consent', 'yes');
+  return form;
+}
+
+describe('an Organizer saves the edit form with the image chosen in it', () => {
+  it('saves the image with its author, and the other changes, with one Save', async () => {
+    const { placeId, name } = await placeOfOrganizer();
+
+    const form = await withImage(editForm(`${name} renamed`), 'Anna', true);
+    expect(await whereSent(editPlaceAction(placeId, openedWith(name), NO_FORM_YET, form))).toBe(`/places/${placeId}`);
+
+    const place = await getPlace(signedIn, placeId);
+    expect(place?.name).toBe(`${name} renamed`);
+    expect(place?.image?.author).toBe('Anna');
+  });
+
+  it('saves nothing without the confirmation, and keeps what was typed', async () => {
+    const { placeId, name } = await placeOfOrganizer();
+
+    const form = await withImage(editForm(`${name} renamed`), 'Anna', false);
+    const result = await editPlaceAction(placeId, openedWith(name), NO_FORM_YET, form);
+
+    expect(result.error).toBe(NEEDS_CONSENT);
+    expect(result.typed).toMatchObject({ name: `${name} renamed`, imageAuthor: 'Anna' });
+    const place = await getPlace(signedIn, placeId);
+    expect(place?.name).toBe(name);
+    expect(place?.image).toBeNull();
+  });
+
+  it('removes the image when the form says so', async () => {
+    const { placeId, name } = await placeOfOrganizer();
+    await whereSent(editPlaceAction(placeId, openedWith(name), NO_FORM_YET, await withImage(editForm(name), 'Anna', true)));
+
+    const form = editForm(name);
+    form.set('image-remove', 'yes');
+    await whereSent(editPlaceAction(placeId, openedWith(name), NO_FORM_YET, form));
+
+    expect((await getPlace(signedIn, placeId))?.image).toBeNull();
+  });
+});
+
+describe('a Participant sends an image with the edit form of their pending Place', () => {
+  it('is refused, and nothing is saved', async () => {
+    const { placeId, name } = await ownPendingPlace();
+
+    const form = await withImage(editForm(`${name} renamed`), 'Anna', true);
+    const result = await editPlaceAction(placeId, openedWith(name), NO_FORM_YET, form);
+
+    expect(result.error).toBe(ONLY_ORGANIZERS_CHANGE_IMAGES);
+    const place = await getPlace(signedIn, placeId);
+    expect(place?.name).toBe(name);
+    expect(place?.image).toBeNull();
   });
 });

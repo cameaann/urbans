@@ -252,7 +252,7 @@ export function PlaceCard({
   setAttribute?: SetAttributeAction;
   /** The page that edits the Place's name, point and description, for someone who may. */
   editHref?: string;
-  /** The page that adds, replaces or removes the Place image, for someone who may. */
+  /** Where the Place image is added, replaced or removed (the edit form), for someone who may. */
   imageHref?: string;
 }) {
   const tiles = tilesFor(place.attributes);

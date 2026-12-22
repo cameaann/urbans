@@ -4,15 +4,22 @@ import Link from 'next/link';
 import { useActionState, useRef } from 'react';
 import { Icon } from '@/components/icons';
 import { INDOOR_OUTDOOR_FIELD, PlaceImageSlot, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
+import { PLACE_IMAGE_MAX_UPLOAD_BYTES, TOO_LARGE } from '@/lib/image-size';
 import type { Place, PlaceAttributes } from '@/lib/place-library';
+import { reducedInBrowser } from '@/lib/reduce-image-in-browser';
 import { PointFields } from '../../../point-picker';
 import type { PlaceFormResult } from '../../actions';
 import { addressHint, useLinkedAddress } from '../../linked-address';
 import { PlaceFormError } from '../../place-form';
+import { typedFromForm } from '../../typed-form';
+import { PlaceImageField } from './place-image-field';
+
+/** The form's state: the action's result, and how many times it was sent. */
+type EditFormState = PlaceFormResult & { attempt: number };
 
 /**
  * Editing a Place, laid out like its card so it is clear what changes where: the image
- * slot, the name, the address, indoor or outdoor, the description, and the same four tiles,
+ * slot (an Organizer chooses the image right there, saved with the rest), the name, the address, indoor or outdoor, the description, and the same four tiles,
  * each with Yes, No and "not known yet". The map cannot move the Place here: a stray click must
  * not change it. Its point moves only to the address typed, once that is found on the map.
  */
@@ -20,12 +27,28 @@ export function EditPlaceForm({
   place,
   action,
   cancelHref,
+  canChangeImage = false,
 }: {
   place: Place;
   action: (previous: PlaceFormResult, formData: FormData) => Promise<PlaceFormResult>;
   cancelHref: string;
+  /** Whether the image slot lets this person add, replace or remove the image: Organizers only. */
+  canChangeImage?: boolean;
 }) {
-  const [result, formAction, pending] = useActionState(action, { error: null });
+  const [result, formAction, pending] = useActionState(async (previous: EditFormState, formData: FormData) => {
+    const attempt = previous.attempt + 1;
+    const file = formData.get('image');
+    if (file instanceof File && file.size > 0) {
+      const reduced = await reducedInBrowser(file);
+      // A request over Vercel's limit would be cut off before the server could say why.
+      if (reduced.size > PLACE_IMAGE_MAX_UPLOAD_BYTES) return { error: TOO_LARGE, typed: typedFromForm(formData), attempt };
+      formData.set('image', reduced);
+    } else {
+      // No file chosen: the browser would still send an empty one.
+      formData.delete('image');
+    }
+    return { ...(await action(previous, formData)), attempt };
+  }, { error: null, attempt: 0 });
   // React empties a form's uncontrolled fields after each action, a failed one too; what
   // was typed comes back with the error and becomes the default again, so nothing is lost.
   const shown = result.typed ?? { name: place.name, address: place.address ?? '', description: place.description };
@@ -37,8 +60,12 @@ export function EditPlaceForm({
     <form action={formAction} className="place-card place-card-form">
       <PlaceFormError result={result} />
       <div className="card-block place-intro">
-        {/* The image is changed on its own page, since a file is sent apart from the rest. */}
-        <PlaceImageSlot image={place.image} placeName={place.name} />
+        {canChangeImage ? (
+          // A new one after each save: the form's file field is emptied, so the preview goes too.
+          <PlaceImageField key={result.attempt} image={place.image} placeName={place.name} typedAuthor={result.typed?.imageAuthor} />
+        ) : (
+          <PlaceImageSlot image={place.image} placeName={place.name} />
+        )}
         <label htmlFor="place-name" className="visually-hidden">
           Name
         </label>

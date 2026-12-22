@@ -39,7 +39,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
         today={new Date()}
         setAttribute={canEdit ? setPlaceAttributeAction.bind(null, place.id) : undefined}
         editHref={canEdit ? `/places/${place.id}/edit` : undefined}
-        imageHref={canChangePlaceImage(person) ? `/places/${place.id}/image` : undefined}
+        imageHref={canChangePlaceImage(person) ? `/places/${place.id}/edit` : undefined}
       />
       {place.status === 'pending' && person?.role === 'organizer' && (
         <Link href="/submissions" className="primary-button panel-action">

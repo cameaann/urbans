@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { attributeChangeFromForm, attributesFromForm } from '@/components/place-card';
+import { InvalidPlaceImage, removePlaceImage, setPlaceImage, type NewPlaceImage } from '@/lib/place-image';
 import {
   addPlace,
   approveSubmission,
@@ -23,10 +24,12 @@ import {
   CHANGES_NOT_SAVED,
   NOT_ALLOWED_TO_WRITE,
   NOT_SAVED_NOTICE,
+  ONLY_ORGANIZERS_CHANGE_IMAGES,
   refusedChangeText,
   SAVE_FAILED,
   signedInClient,
 } from '../current-person';
+import { typedFromForm } from './typed-form';
 
 /**
  * What a Place form shows after a failed save: the error, and what was typed, so the form
@@ -34,7 +37,14 @@ import {
  */
 export type PlaceFormResult = {
   error: string | null;
-  typed?: { name: string; address: string; description: string | null; attributes?: PlaceAttributes };
+  typed?: {
+    name: string;
+    address: string;
+    description: string | null;
+    attributes?: PlaceAttributes;
+    /** The author of a new Place image, as typed; the file cannot be given back to a file field. */
+    imageAuthor?: string;
+  };
   /** When the Place is already on the map: that Place, for a link to open it. */
   existing?: { id: string; name: string };
 };
@@ -45,13 +55,7 @@ export type PlaceFormResult = {
  * so the person can try again without typing it all anew.
  */
 function formError(error: unknown, formData: FormData): PlaceFormResult {
-  const typed = {
-    name: text(formData, 'name'),
-    address: text(formData, 'address'),
-    description: formData.has('description') ? text(formData, 'description') : null,
-    // The edit form's attributes, when it has them.
-    attributes: attributesFromForm(formData) ?? undefined,
-  };
+  const typed = typedFromForm(formData);
   if (error instanceof InvalidPlace) return { error: error.message, typed };
   if (error instanceof DuplicatePlace) return { error: error.message, typed, existing: error.existing };
   if (error instanceof WriteRefused) return { error: NOT_ALLOWED_TO_WRITE, typed };
@@ -89,7 +93,10 @@ export async function addPlaceAction(_previous: PlaceFormResult, formData: FormD
 
 /**
  * Saves the edit form. `openedWith` is what the form showed when it was opened, bound in
- * by the page, so only the fields this person changed are written.
+ * by the page, so only the fields this person changed are written. An Organizer's form also
+ * sends the Place image: a new one with its author and confirmation, or the word to remove it.
+ * The image goes first, since it can fail for reasons of its own (a file that is not an image,
+ * say): then nothing is saved and the form says why.
  */
 export async function editPlaceAction(
   placeId: string,
@@ -108,6 +115,17 @@ export async function editPlaceAction(
     longitude: coordinate(formData, 'longitude'),
     attributes,
   };
+  const imageChange = imageChangeFromForm(formData);
+  if (imageChange) {
+    try {
+      if (imageChange === 'remove') await removePlaceImage(client, placeId);
+      else await setPlaceImage(client, placeId, imageChange);
+    } catch (error) {
+      return { error: imageErrorText(error), typed: typedFromForm(formData) };
+    }
+    // Saved now: if the rest is refused below, the form shows the new image as the one there.
+    revalidatePath('/', 'layout');
+  }
   try {
     await updatePlace(client, placeId, changesFrom(openedWith, submitted));
   } catch (error) {
@@ -118,6 +136,30 @@ export async function editPlaceAction(
   // A new name or point changes the map in the layout too.
   revalidatePath('/', 'layout');
   redirect(`/places/${placeId}`);
+}
+
+/**
+ * The image change the edit form sends, if any: a chosen file with its author and confirmation,
+ * or "remove" for the image there now. Only an Organizer's form has these fields.
+ */
+function imageChangeFromForm(formData: FormData): NewPlaceImage | 'remove' | null {
+  const file = formData.get('image');
+  if (file instanceof Blob && file.size > 0) {
+    return {
+      file,
+      author: text(formData, 'image-author'),
+      // A checkbox sends its value only when it is ticked.
+      consent: formData.get('image-consent') === 'yes',
+    };
+  }
+  return formData.get('image-remove') === 'yes' ? 'remove' : null;
+}
+
+function imageErrorText(error: unknown): string {
+  if (error instanceof InvalidPlaceImage) return error.message;
+  if (error instanceof WriteRefused) return ONLY_ORGANIZERS_CHANGE_IMAGES;
+  console.error('Saving a Place image failed:', error);
+  return SAVE_FAILED;
 }
 
 /**

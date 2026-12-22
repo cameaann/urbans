@@ -106,13 +106,6 @@ body {
   margin: 4px 40px 12px 4px;
 }
 
-/* A line under the panel heading, such as which Place an image page is for. */
-.panel-subheading {
-  margin: -8px 40px 14px 4px;
-  font-size: 16px;
-  color: var(--muted);
-}
-
 /* The panel as a sheet along the bottom. panel-cover.ts asks the same question (BOTTOM_SHEET_QUERY): change both together. */
 @media (max-width: 760px) {
   .panel {
@@ -940,20 +933,39 @@ body {
   background: #eef2ee;
 }
 
-/* The page that adds, replaces or removes the Place image: laid out like the top of the card. */
-.place-image-form {
+/* The image slot of the edit form, for an Organizer: the slot picks the file, author and confirmation unfold under it. */
+.image-field {
+  position: relative;
+}
+
+.remove-image-button {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  border: 0;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(18, 22, 20, 0.18);
+}
+
+.remove-image-button:hover,
+.remove-image-button:focus-visible {
+  background: #eef2ee;
+}
+
+.image-removed-note {
+  margin: 8px 10px 0;
+}
+
+.image-removed-note .text-button {
+  padding: 0;
+  color: var(--ink);
+}
+
+.image-details {
   display: grid;
   gap: 14px;
-  padding: 10px 10px 18px;
-}
-
-.place-image-form > .form-error {
-  margin: 4px 8px 0;
-}
-
-.place-image-fields {
-  display: grid;
-  gap: 16px;
+  margin: 14px 0 6px;
 }
 
 /* The image slot is the file picker: the file field covers it, unseen, as the attribute chips do. */
@@ -1043,19 +1055,19 @@ body {
 }
 
 /* A field: a small label over a rounded box, as in the add-a-Place form. */
-.place-image-form .field {
+.image-details .field {
   display: grid;
   gap: 6px;
   margin: 0 8px;
 }
 
-.place-image-form .field label {
+.image-details .field label {
   font-size: 13px;
   font-weight: 500;
   color: #3c4440;
 }
 
-.place-image-form .field input {
+.image-details .field input {
   font: inherit;
   padding: 11px 14px;
   border: 1px solid #d5dcd6;
@@ -1065,13 +1077,13 @@ body {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.place-image-form .field input:focus {
+.image-details .field input:focus {
   outline: none;
   border-color: var(--ink);
   box-shadow: 0 0 0 3px rgba(18, 22, 20, 0.08);
 }
 
-.place-image-form .consent {
+.image-details .consent {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -1081,21 +1093,12 @@ body {
   cursor: pointer;
 }
 
-.place-image-form .consent input {
+.image-details .consent input {
   flex: none;
   width: 18px;
   height: 18px;
   margin: 1px 0 0;
   accent-color: var(--ink);
-}
-
-.place-image-form .form-actions {
-  margin: 0 8px;
-}
-
-.remove-image {
-  display: flex;
-  justify-content: center;
 }
 
 .text-button {
