@@ -921,18 +921,6 @@ body {
   font-size: 13px;
 }
 
-.change-image {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  text-decoration: none;
-}
-
-.change-image:hover,
-.change-image:focus-visible {
-  background: #eef2ee;
-}
-
 /* The image slot of the edit form, for an Organizer: the slot picks the file, author and confirmation unfold under it. */
 .image-field {
   position: relative;

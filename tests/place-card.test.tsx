@@ -316,18 +316,12 @@ describe('Place image on the card', () => {
     expect(screen.queryByText(/^by /)).toBeNull();
   });
 
-  it('offers an Organizer to add an image, or to change the one there', () => {
-    render(<PlaceCard place={kaivopuisto} today={JULY} imageHref="/places/x/edit" />);
-    expect(screen.getByRole('link', { name: 'Add an image' }).getAttribute('href')).toBe('/places/x/edit');
+  it('only shows the image: it is changed in the edit form, even by an Organizer', () => {
+    render(<PlaceCard place={kaivopuisto} today={JULY} editHref="/places/x/edit" />);
+    expect(screen.queryByRole('link', { name: /image/i })).toBeNull();
     cleanup();
 
-    render(<PlaceCard place={withImage} today={JULY} imageHref="/places/x/edit" />);
-    expect(screen.getByRole('link', { name: 'Change image' }).getAttribute('href')).toBe('/places/x/edit');
-  });
-
-  it('offers no change to someone who may not make one', () => {
-    render(<PlaceCard place={withImage} today={JULY} />);
-
-    expect(screen.queryByRole('link', { name: 'Change image' })).toBeNull();
+    render(<PlaceCard place={withImage} today={JULY} editHref="/places/x/edit" />);
+    expect(screen.queryByRole('link', { name: /image/i })).toBeNull();
   });
 });

@@ -211,16 +211,16 @@ function AttributeChoices({
 
 /**
  * The image at the top of the card, always with its author's name (ADR-0008), or a shorter
- * empty slot. `changeHref`: the page that adds, replaces or removes it, for someone who may.
+ * empty slot. It is only shown here: an Organizer adds, replaces or removes it in the edit form.
  */
-export function PlaceImageSlot({ image, placeName, changeHref }: { image: PlaceImage | null; placeName: string; changeHref?: string }) {
+export function PlaceImageSlot({ image, placeName }: { image: PlaceImage | null; placeName: string }) {
   if (!image) {
     return (
       <div className="place-image place-image-empty">
         <span className="round-icon">
           <Icon name="camera" size={20} />
         </span>
-        {changeHref ? <Link href={changeHref}>Add an image</Link> : <span>No image yet</span>}
+        <span>No image yet</span>
       </div>
     );
   }
@@ -229,11 +229,6 @@ export function PlaceImageSlot({ image, placeName, changeHref }: { image: PlaceI
       {/* A stored image is already reduced (issue #11), so it needs no resizing service in front of it. */}
       <img src={image.url} alt={placeName} />
       <figcaption>by {image.author}</figcaption>
-      {changeHref && (
-        <Link href={changeHref} className="round-icon change-image" aria-label="Change image" title="Change image">
-          <Icon name="camera" size={18} />
-        </Link>
-      )}
     </figure>
   );
 }
@@ -244,7 +239,6 @@ export function PlaceCard({
   today,
   setAttribute,
   editHref,
-  imageHref,
 }: {
   place: Place;
   today: Date;
@@ -252,14 +246,12 @@ export function PlaceCard({
   setAttribute?: SetAttributeAction;
   /** The page that edits the Place's name, point and description, for someone who may. */
   editHref?: string;
-  /** Where the Place image is added, replaced or removed (the edit form), for someone who may. */
-  imageHref?: string;
 }) {
   const tiles = tilesFor(place.attributes);
   return (
     <article className="place-card">
       <div className="card-block place-intro">
-        <PlaceImageSlot image={place.image} placeName={place.name} changeHref={imageHref} />
+        <PlaceImageSlot image={place.image} placeName={place.name} />
         {/* Only its author and Organizers can see a pending Place; the mark tells them it is not public yet. */}
         {place.status === 'pending' && <p className="waiting-mark">Waiting for approval</p>}
         <div className="place-title">
