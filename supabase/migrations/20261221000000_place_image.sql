@@ -24,7 +24,12 @@ grant select (image_path, image_author) on public.places to anon, authenticated;
 -- The app stores every image as a JPEG reduced to at most 1600 px on its longer side, which
 -- is well under 3 MiB; the limits here only refuse anything that went around the app.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('place-images', 'place-images', true, 3145728, array['image/jpeg']);
+values ('place-images', 'place-images', true, 3145728, array['image/jpeg'])
+-- A bucket of this name made by hand in the dashboard gets these settings instead of failing the migration.
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
 
 -- Only Organizers put files in the bucket and take them out. Removing a file needs reading it
 -- too (Storage looks the file up first), so Organizers may read the bucket's rows; everyone

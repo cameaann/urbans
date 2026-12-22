@@ -3,8 +3,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { loginPath } from '@/lib/login';
-import { signedInPerson } from '@/lib/people';
 import { attributeChangeFromForm, attributesFromForm } from '@/components/place-card';
 import {
   addPlace,
@@ -21,8 +19,14 @@ import {
   type PlaceAttributes,
   type PlaceFormValues,
 } from '@/lib/place-library';
-import { sessionClient } from '@/lib/supabase-server';
-import { CHANGES_NOT_SAVED, NOT_ALLOWED_TO_WRITE, NOT_SAVED_NOTICE, refusedChangeText, SAVE_FAILED } from '../current-person';
+import {
+  CHANGES_NOT_SAVED,
+  NOT_ALLOWED_TO_WRITE,
+  NOT_SAVED_NOTICE,
+  refusedChangeText,
+  SAVE_FAILED,
+  signedInClient,
+} from '../current-person';
 
 /**
  * What a Place form shows after a failed save: the error, and what was typed, so the form
@@ -34,17 +38,6 @@ export type PlaceFormResult = {
   /** When the Place is already on the map: that Place, for a link to open it. */
   existing?: { id: string; name: string };
 };
-
-/**
- * A client acting as the signed-in person. Someone who is not signed in (for example
- * whose session ended while the form was open) is sent to log in and brought back to `from`,
- * rather than meeting an error.
- */
-async function signedInClient(from: string): Promise<SupabaseClient> {
-  const client = await sessionClient();
-  if (!(await signedInPerson(client))) redirect(loginPath(from));
-  return client;
-}
 
 /**
  * Turns a failed save into words for the form, keeping what was typed. A failure that is not

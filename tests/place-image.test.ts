@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { afterAll, describe, expect, it } from 'vitest';
 import { InvalidPlaceImage, NEEDS_AUTHOR, NEEDS_CONSENT, removePlaceImage, setPlaceImage } from '@/lib/place-image';
-import { addPlace, getPlace, PLACE_IMAGES_BUCKET, WriteRefused } from '@/lib/place-library';
+import { addPlace, getPlace, PLACE_IMAGES_BUCKET, rejectSubmission, WriteRefused } from '@/lib/place-library';
 import { anonymousClient, deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
 
 const created: string[] = [];
@@ -127,6 +127,26 @@ describe('an Organizer removes a Place image', () => {
     await removePlaceImage(organizer, placeId);
 
     expect((await getPlace(anonymousClient(), placeId))?.image).toBeNull();
+    expect(await filesOf(placeId)).toEqual([]);
+  });
+});
+
+describe('a rejected Place is deleted with its image (ADR-0009)', () => {
+  it('its file is deleted too', async () => {
+    const participant = await participantClient();
+    const { placeId } = await addPlace(participant, {
+      name: `Test: pending with image ${crypto.randomUUID()}`,
+      latitude: 60.18,
+      longitude: 24.95,
+      address: 'Testikatu 1, 00100 Helsinki',
+    });
+    created.push(placeId);
+    const organizer = await organizerClient();
+    await setPlaceImage(organizer, placeId, { file: await photo(), author: 'Anna', consent: true });
+    expect(await filesOf(placeId)).toHaveLength(1);
+
+    await rejectSubmission(organizer, { kind: 'new-place', placeId });
+
     expect(await filesOf(placeId)).toEqual([]);
   });
 });

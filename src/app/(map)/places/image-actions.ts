@@ -2,12 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { loginPath } from '@/lib/login';
-import { signedInPerson } from '@/lib/people';
 import { InvalidPlaceImage, removePlaceImage, setPlaceImage } from '@/lib/place-image';
 import { WriteRefused } from '@/lib/place-library';
-import { sessionClient } from '@/lib/supabase-server';
-import { ONLY_ORGANIZERS_CHANGE_IMAGES, SAVE_FAILED } from '../current-person';
+import { ONLY_ORGANIZERS_CHANGE_IMAGES, SAVE_FAILED, signedInClient } from '../current-person';
 
 /**
  * What the image form shows after a failed save: the error, and the author's name as typed.
@@ -17,12 +14,6 @@ export type PlaceImageFormResult = {
   error: string | null;
   typedAuthor?: string;
 };
-
-async function signedInClient(from: string) {
-  const client = await sessionClient();
-  if (!(await signedInPerson(client))) redirect(loginPath(from));
-  return client;
-}
 
 /** Saves the image form: adds the Place image or replaces it, then shows the Place. */
 export async function setPlaceImageAction(
@@ -43,7 +34,8 @@ export async function setPlaceImageAction(
   } catch (error) {
     return { error: imageErrorText(error), typedAuthor: author };
   }
-  revalidatePath(`/places/${placeId}`);
+  // As every write to a Place: the layout is kept across navigations unless told it changed.
+  revalidatePath('/', 'layout');
   redirect(`/places/${placeId}`);
 }
 
@@ -55,7 +47,7 @@ export async function removePlaceImageAction(placeId: string, _previous: PlaceIm
   } catch (error) {
     return { error: imageErrorText(error) };
   }
-  revalidatePath(`/places/${placeId}`);
+  revalidatePath('/', 'layout');
   redirect(`/places/${placeId}`);
 }
 

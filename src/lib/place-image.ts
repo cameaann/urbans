@@ -1,19 +1,20 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import sharp from 'sharp';
-import { PLACE_IMAGE_MAX_SIDE } from '@/lib/image-size';
-import { PLACE_IMAGES_BUCKET, WriteRefused } from '@/lib/place-library';
+import { PLACE_IMAGE_MAX_SIDE, PLACE_IMAGE_MAX_UPLOAD_BYTES, TOO_LARGE } from '@/lib/image-size';
+import {
+  deletePlaceImageFile,
+  NO_DATA_FOUND,
+  PLACE_IMAGES_BUCKET,
+  refusedOr,
+  UUID_PATTERN,
+  WriteRefused,
+} from '@/lib/place-library';
 
 /**
  * Adding, replacing and removing the Place image (issue #11, ADR-0008). For now only an
  * Organizer does this, and it shows at once; the database refuses anyone else.
  * Server only: it reduces the image with sharp.
  */
-
-/**
- * The largest file the server takes. The browser reduces an image before sending it, so this
- * is only reached by a file it could not reduce; it stays under Vercel's 4.5 MB request limit.
- */
-export const PLACE_IMAGE_MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 /** What a Place image is stored as. */
 const STORED_QUALITY = 82;
@@ -29,7 +30,6 @@ export class InvalidPlaceImage extends Error {
 export const NEEDS_IMAGE = 'Choose an image file.';
 export const NEEDS_AUTHOR = "Give the name of the image's author.";
 export const NEEDS_CONSENT = 'Confirm that you made this image, or that its author agreed to it being shown here.';
-export const TOO_LARGE = 'This file is too large. Choose an image under 4 MB.';
 export const NOT_AN_IMAGE = 'This file is not an image we can read. Choose a JPEG, PNG or WebP.';
 
 export type NewPlaceImage = {
@@ -55,7 +55,7 @@ export async function setPlaceImage(client: SupabaseClient, placeId: string, ima
   if (image.consent !== true) throw new InvalidPlaceImage(NEEDS_CONSENT);
   if (image.file.size > PLACE_IMAGE_MAX_UPLOAD_BYTES) throw new InvalidPlaceImage(TOO_LARGE);
   // The path starts with the Place's id, which the database checks; a malformed id is no Place.
-  if (!UUID_PATTERN.test(placeId)) throw new WriteRefused('add an image to this Place');
+  if (!UUID_PATTERN.test(placeId)) throw new WriteRefused(ADD_IMAGE);
 
   const reduced = await reducedImage(new Uint8Array(await image.file.arrayBuffer()));
   // A new file each time, never written over: a cached copy of the old image can't show under the new one.
@@ -63,7 +63,7 @@ export async function setPlaceImage(client: SupabaseClient, placeId: string, ima
   const storage = client.storage.from(PLACE_IMAGES_BUCKET);
   const { error: uploadError } = await storage.upload(path, reduced, { contentType: 'image/jpeg', upsert: false });
   if (uploadError) {
-    if (isStorageRefusal(uploadError)) throw new WriteRefused('add an image to this Place', { cause: uploadError });
+    if (isStorageRefusal(uploadError)) throw new WriteRefused(ADD_IMAGE, { cause: uploadError });
     throw uploadError;
   }
 
@@ -75,10 +75,10 @@ export async function setPlaceImage(client: SupabaseClient, placeId: string, ima
   });
   if (error) {
     // The image was not set, so its file is of no use.
-    await deleteFile(client, path);
-    throw refusedOr(error, 'add an image to this Place');
+    await deletePlaceImageFile(client, path);
+    throw imageRefusedOr(error, ADD_IMAGE);
   }
-  if (previous) await deleteFile(client, previous as string);
+  if (previous) await deletePlaceImageFile(client, previous as string);
 }
 
 /**
@@ -87,10 +87,10 @@ export async function setPlaceImage(client: SupabaseClient, placeId: string, ima
  * an image is left as it is.
  */
 export async function removePlaceImage(client: SupabaseClient, placeId: string): Promise<void> {
-  if (!UUID_PATTERN.test(placeId)) throw new WriteRefused('remove the image of this Place');
+  if (!UUID_PATTERN.test(placeId)) throw new WriteRefused(REMOVE_IMAGE);
   const { data: previous, error } = await client.rpc('remove_place_image', { place_id: placeId });
-  if (error) throw refusedOr(error, 'remove the image of this Place');
-  if (previous) await deleteFile(client, previous as string);
+  if (error) throw imageRefusedOr(error, REMOVE_IMAGE);
+  if (previous) await deletePlaceImageFile(client, previous as string);
 }
 
 /**
@@ -112,28 +112,18 @@ export async function reducedImage(bytes: Uint8Array): Promise<Buffer> {
   }
 }
 
-/**
- * Deletes a file whose image is no longer shown. The change itself is already saved, so a
- * failure here is logged rather than shown: the person did what they meant to, and the file
- * only takes space.
- */
-async function deleteFile(client: SupabaseClient, path: string): Promise<void> {
-  const { error } = await client.storage.from(PLACE_IMAGES_BUCKET).remove([path]);
-  if (error) console.error(`Could not delete the Place image file ${path}:`, error);
-}
+// What WriteRefused says was not allowed.
+const ADD_IMAGE = 'add an image to this Place';
+const REMOVE_IMAGE = 'remove the image of this Place';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-// Postgres "insufficient_privilege": not an Organizer. "no_data_found": no such Place.
-// "check_violation": no author's name or no confirmation, which setPlaceImage checks first.
-const INSUFFICIENT_PRIVILEGE = '42501';
-const NO_DATA_FOUND = 'P0002';
+// Postgres "check_violation": no author's name or no confirmation, which setPlaceImage checks first.
 const CHECK_VIOLATION = '23514';
 
-function refusedOr(error: PostgrestError, what: string): Error {
-  if (error.code === INSUFFICIENT_PRIVILEGE || error.code === NO_DATA_FOUND) return new WriteRefused(what, { cause: error });
+/** As the library's refusedOr, and also: no such Place is a refusal, a failed check a reason to show. */
+function imageRefusedOr(error: PostgrestError, what: string): Error {
+  if (error.code === NO_DATA_FOUND) return new WriteRefused(what, { cause: error });
   if (error.code === CHECK_VIOLATION) return new InvalidPlaceImage(error.message);
-  return error;
+  return refusedOr(error, what);
 }
 
 /** Storage says no: a row-level security policy refused the file (it answers 403, or 400 with that message). */

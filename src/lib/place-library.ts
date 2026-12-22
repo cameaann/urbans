@@ -113,6 +113,16 @@ export function placeImageUrl(client: SupabaseClient, path: string): string {
   return client.storage.from(PLACE_IMAGES_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
+/**
+ * Deletes the file of an image that is no longer shown: replaced, removed, or its Place
+ * rejected. The change itself is already saved, so a failure here is logged rather than
+ * shown: the person did what they meant to, and the file only takes space.
+ */
+export async function deletePlaceImageFile(client: SupabaseClient, path: string): Promise<void> {
+  const { error } = await client.storage.from(PLACE_IMAGES_BUCKET).remove([path]);
+  if (error) console.error(`Could not delete the Place image file ${path}:`, error);
+}
+
 export type Place = {
   id: string;
   name: string;
@@ -173,7 +183,7 @@ export async function listPlacesNotVisitedForAWhile(client: SupabaseClient): Pro
   });
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** One Place for its page, or null if there is none this client may read. */
 export async function getPlace(client: SupabaseClient, id: string): Promise<Place | null> {
@@ -241,11 +251,11 @@ export class DuplicatePlace extends Error {
 }
 
 // Postgres "insufficient_privilege": a missing grant, or a row-level security policy saying no.
-const INSUFFICIENT_PRIVILEGE = '42501';
+export const INSUFFICIENT_PRIVILEGE = '42501';
 // Postgres "unique_violation": here, the database's check against a second copy of a Place.
 const UNIQUE_VIOLATION = '23505';
 
-function refusedOr(error: PostgrestError, what: string): Error {
+export function refusedOr(error: PostgrestError, what: string): Error {
   if (error.code === INSUFFICIENT_PRIVILEGE) return new WriteRefused(what, { cause: error });
   // The check names the Place already there: its id in details, its name in hint.
   if (error.code === UNIQUE_VIOLATION && error.details && error.hint) {
@@ -442,7 +452,7 @@ export class SubmissionGone extends Error {
 }
 
 // Postgres "no_data_found": the approve and reject functions found nothing waiting.
-const NO_DATA_FOUND = 'P0002';
+export const NO_DATA_FOUND = 'P0002';
 
 /** How the database approves or rejects a pending Place, and what a refusal is called. */
 const SUBMISSION_DECISIONS = {
@@ -454,10 +464,13 @@ async function decideSubmission(client: SupabaseClient, decision: keyof typeof S
   const { databaseFunction, refused } = SUBMISSION_DECISIONS[decision];
   // No pending Place can have a malformed id: as getPlace, nothing waits by that id.
   if (!UUID_PATTERN.test(placeId)) throw new SubmissionGone();
-  const { error } = await client.rpc(databaseFunction, { place_id: placeId });
-  if (!error) return;
-  if (error.code === NO_DATA_FOUND) throw new SubmissionGone({ cause: error });
-  throw refusedOr(error, refused);
+  const { data, error } = await client.rpc(databaseFunction, { place_id: placeId });
+  if (error) {
+    if (error.code === NO_DATA_FOUND) throw new SubmissionGone({ cause: error });
+    throw refusedOr(error, refused);
+  }
+  // reject_place returns the image of the Place it deleted, if it had one: its file goes too.
+  if (decision === 'reject' && data) await deletePlaceImageFile(client, data as string);
 }
 
 /**
@@ -469,7 +482,10 @@ export async function approveSubmission(client: SupabaseClient, submission: Subm
   await decideSubmission(client, 'approve', submission.placeId);
 }
 
-/** Rejects a submission: a pending Place is deleted. Organizers only, as approveSubmission. */
+/**
+ * Rejects a submission: a pending Place is deleted, with its image file if it has one
+ * (ADR-0009). Organizers only, as approveSubmission.
+ */
 export async function rejectSubmission(client: SupabaseClient, submission: SubmissionRef): Promise<void> {
   await decideSubmission(client, 'reject', submission.placeId);
 }

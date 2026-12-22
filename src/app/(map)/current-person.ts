@@ -1,3 +1,6 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { redirect } from 'next/navigation';
+import { loginPath } from '@/lib/login';
 import { signedInPerson, type SignedInPerson } from '@/lib/people';
 import type { Place } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
@@ -13,6 +16,17 @@ export async function currentPerson(): Promise<SignedInPerson | null> {
     console.error('Could not tell who is signed in:', error);
     return null;
   }
+}
+
+/**
+ * A client acting as the signed-in person, for a server action. Someone who is not signed in
+ * (for example whose session ended while the form was open) is sent to log in and brought
+ * back to `from`, rather than meeting an error.
+ */
+export async function signedInClient(from: string): Promise<SupabaseClient> {
+  const client = await sessionClient();
+  if (!(await signedInPerson(client))) redirect(loginPath(from));
+  return client;
 }
 
 /**

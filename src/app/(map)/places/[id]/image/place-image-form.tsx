@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useActionState } from 'react';
 import { PlaceImageSlot } from '@/components/place-card';
-import { fitInside } from '@/lib/image-size';
+import { fitInside, PLACE_IMAGE_MAX_UPLOAD_BYTES, TOO_LARGE } from '@/lib/image-size';
 import type { PlaceImage } from '@/lib/place-library';
 import type { PlaceImageFormResult } from '../../image-actions';
 
@@ -31,7 +31,14 @@ export function PlaceImageForm({
   // request may be. The server reduces it again to be sure, and keeps no metadata either way.
   const [result, formAction, pending] = useActionState(async (previous: PlaceImageFormResult, formData: FormData) => {
     const file = formData.get('image');
-    if (file instanceof File && file.size > 0) formData.set('image', await reducedInBrowser(file));
+    if (file instanceof File && file.size > 0) {
+      const reduced = await reducedInBrowser(file);
+      // A request over Vercel's limit would be cut off before the server could say why.
+      if (reduced.size > PLACE_IMAGE_MAX_UPLOAD_BYTES) {
+        return { error: TOO_LARGE, typedAuthor: String(formData.get('author') ?? '') };
+      }
+      formData.set('image', reduced);
+    }
     return setAction(previous, formData);
   }, { error: null });
   const [removeResult, removeFormAction, removing] = useActionState(removeAction, { error: null });
