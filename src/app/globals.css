@@ -106,6 +106,13 @@ body {
   margin: 4px 40px 12px 4px;
 }
 
+/* A line under the panel heading, such as which Place an image page is for. */
+.panel-subheading {
+  margin: -8px 40px 14px 4px;
+  font-size: 16px;
+  color: var(--muted);
+}
+
 /* The panel as a sheet along the bottom. panel-cover.ts asks the same question (BOTTOM_SHEET_QUERY): change both together. */
 @media (max-width: 760px) {
   .panel {
@@ -933,18 +940,172 @@ body {
   background: #eef2ee;
 }
 
-/* The page that adds, replaces or removes the Place image. */
+/* The page that adds, replaces or removes the Place image: laid out like the top of the card. */
 .place-image-form {
   display: grid;
-  gap: 12px;
+  gap: 14px;
+  padding: 10px 10px 18px;
+}
+
+.place-image-form > .form-error {
+  margin: 4px 8px 0;
+}
+
+.place-image-fields {
+  display: grid;
+  gap: 16px;
+}
+
+/* The image slot is the file picker: the file field covers it, unseen, as the attribute chips do. */
+.image-picker {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  min-height: 170px;
+  background: #e9ede6;
+  border: 1.5px dashed #b9c2bb;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.image-picker:hover {
+  background: #e1e7dd;
+  border-color: #8f9a92;
+}
+
+.image-picker:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.image-picker input[type='file'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.image-picker-shown {
+  border-style: solid;
+  border-color: transparent;
+}
+
+.image-picker img {
+  display: block;
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+}
+
+.image-picker-empty {
+  min-height: 170px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 20px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.image-picker-empty strong {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.image-picker-credit,
+.image-picker-change {
+  position: absolute;
+  bottom: 10px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.image-picker-credit {
+  left: 10px;
+  background: rgba(18, 22, 20, 0.62);
+  color: #fff;
+}
+
+.image-picker-change {
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  color: var(--ink);
+}
+
+/* A field: a small label over a rounded box, as in the add-a-Place form. */
+.place-image-form .field {
+  display: grid;
+  gap: 6px;
+  margin: 0 8px;
+}
+
+.place-image-form .field label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #3c4440;
+}
+
+.place-image-form .field input {
+  font: inherit;
+  padding: 11px 14px;
+  border: 1px solid #d5dcd6;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.place-image-form .field input:focus {
+  outline: none;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(18, 22, 20, 0.08);
 }
 
 .place-image-form .consent {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
+  margin: 0 8px;
+  font-size: 14px;
+  color: #3c4440;
+  cursor: pointer;
 }
 
 .place-image-form .consent input {
-  margin-top: 4px;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--ink);
+}
+
+.place-image-form .form-actions {
+  margin: 0 8px;
+}
+
+.remove-image {
+  display: flex;
+  justify-content: center;
+}
+
+.text-button {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: #a3352a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }

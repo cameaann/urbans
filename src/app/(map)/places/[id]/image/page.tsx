@@ -19,9 +19,8 @@ export default async function PlaceImagePage({ params }: { params: Promise<{ id:
   return (
     <main className="panel">
       <PanelClose />
-      <h1 className="panel-heading">
-        {place.image ? 'Image' : 'Add an image'}: {place.name}
-      </h1>
+      <h1 className="panel-heading">{place.image ? 'Change the image' : 'Add an image'}</h1>
+      <p className="panel-subheading">{place.name}</p>
       {canChangePlaceImage(person) ? (
         <PlaceImageForm
           placeName={place.name}

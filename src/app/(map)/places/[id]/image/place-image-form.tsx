@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useActionState } from 'react';
-import { PlaceImageSlot } from '@/components/place-card';
+import { useActionState, useState } from 'react';
+import { Icon } from '@/components/icons';
 import { fitInside, PLACE_IMAGE_MAX_UPLOAD_BYTES, TOO_LARGE } from '@/lib/image-size';
 import type { PlaceImage } from '@/lib/place-library';
 import type { PlaceImageFormResult } from '../../image-actions';
@@ -43,6 +43,12 @@ export function PlaceImageForm({
   }, { error: null });
   const [removeResult, removeFormAction, removing] = useActionState(removeAction, { error: null });
   const error = result.error ?? removeResult.error;
+  // What the slot shows: the file just chosen, before it is sent, or the image there now.
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [author, setAuthor] = useState(result.typedAuthor ?? '');
+  const shownUrl = chosen ?? image?.url ?? null;
+  // The credit as it will show; the image there now keeps its own until a new author is typed.
+  const shownAuthor = author.trim() || (chosen ? '' : image?.author ?? '');
 
   return (
     <div className="card-block place-image-form">
@@ -51,24 +57,61 @@ export function PlaceImageForm({
           {error}
         </p>
       )}
-      <PlaceImageSlot image={image} placeName={placeName} />
-      <form action={formAction} className="place-image-form">
-        <label htmlFor="place-image-file">{image ? 'New image' : 'Image'}</label>
-        <input id="place-image-file" name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
-        <p className="form-hint">A photo or a sketch of the Place.</p>
-        <label htmlFor="place-image-author">Author</label>
-        <input
-          id="place-image-author"
-          name="author"
-          required
-          autoComplete="off"
-          placeholder="Who made it, as it will show: by …"
-          defaultValue={result.typedAuthor ?? ''}
-        />
+      <form action={formAction} className="place-image-fields">
+        {/* The slot where the image goes is where it is chosen: the whole slot opens the file picker. */}
+        <label className={`place-image image-picker${shownUrl ? ' image-picker-shown' : ''}`}>
+          <input
+            name="image"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            required
+            aria-label={image ? 'Choose a new image' : 'Choose an image'}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              // The previous preview is no longer shown, so its memory is let go.
+              if (chosen) URL.revokeObjectURL(chosen);
+              setChosen(file ? URL.createObjectURL(file) : null);
+            }}
+          />
+          {shownUrl ? (
+            <>
+              <img src={shownUrl} alt={placeName} />
+              {shownAuthor && <span className="image-picker-credit">by {shownAuthor}</span>}
+              <span className="image-picker-change">
+                <Icon name="camera" size={16} />
+                {chosen ? 'Choose another' : 'Choose a new image'}
+              </span>
+            </>
+          ) : (
+            <span className="image-picker-empty">
+              <span className="round-icon">
+                <Icon name="camera" size={20} />
+              </span>
+              <strong>Add an image</strong>
+              <span>A photo or a sketch of the Place</span>
+            </span>
+          )}
+        </label>
+
+        <div className="field">
+          <label htmlFor="place-image-author">Author</label>
+          <input
+            id="place-image-author"
+            name="author"
+            required
+            autoComplete="off"
+            placeholder="Who made it"
+            defaultValue={result.typedAuthor ?? ''}
+            onInput={(event) => setAuthor(event.currentTarget.value)}
+          />
+          <p className="form-hint">Shown under the image: by …</p>
+        </div>
+
         <label className="consent">
           <input type="checkbox" name="consent" value="yes" required />
           <span>I made this, or its author agreed to it being shown here.</span>
         </label>
+
         <div className="form-actions">
           <Link href={cancelHref} className="secondary-button">
             Cancel
@@ -79,8 +122,8 @@ export function PlaceImageForm({
         </div>
       </form>
       {image && (
-        <form action={removeFormAction} className="form-actions">
-          <button type="submit" className="secondary-button" disabled={pending || removing}>
+        <form action={removeFormAction} className="remove-image">
+          <button type="submit" className="text-button" disabled={pending || removing}>
             {removing ? 'Removing…' : 'Remove the image'}
           </button>
         </form>
