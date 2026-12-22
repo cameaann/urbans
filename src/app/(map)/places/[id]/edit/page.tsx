@@ -4,7 +4,7 @@ import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
 import { getPlace } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
-import { canEditPlace, currentPerson, NOT_ALLOWED_TO_WRITE } from '../../../current-person';
+import { canChangePlaceImage, canEditPlace, currentPerson, NOT_ALLOWED_TO_WRITE } from '../../../current-person';
 import { editPlaceAction } from '../../actions';
 import { EditPlaceForm } from './edit-place-form';
 
@@ -33,6 +33,7 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
             attributes: place.attributes,
           })}
           cancelHref={`/places/${place.id}`}
+          canChangeImage={canChangePlaceImage(person)}
         />
       ) : (
         <>

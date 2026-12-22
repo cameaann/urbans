@@ -9,6 +9,7 @@ import {
   type Place,
   type PlaceAttributes,
   type PlaceChange,
+  type PlaceImage,
 } from '@/lib/place-library';
 
 type TileState = 'yes' | 'no' | 'unknown';
@@ -208,6 +209,30 @@ function AttributeChoices({
   );
 }
 
+/**
+ * The image at the top of the card, always with its author's name (ADR-0008), or a shorter
+ * empty slot. It is only shown here: an Organizer adds, replaces or removes it in the edit form.
+ */
+export function PlaceImageSlot({ image, placeName }: { image: PlaceImage | null; placeName: string }) {
+  if (!image) {
+    return (
+      <div className="place-image place-image-empty">
+        <span className="round-icon">
+          <Icon name="camera" size={20} />
+        </span>
+        <span>No image yet</span>
+      </div>
+    );
+  }
+  return (
+    <figure className="place-image place-image-shown">
+      {/* A stored image is already reduced (issue #11), so it needs no resizing service in front of it. */}
+      <img src={image.url} alt={placeName} />
+      <figcaption>by {image.author}</figcaption>
+    </figure>
+  );
+}
+
 /** The Place card: image slot, name, indoor or outdoor with its season, attribute tiles, description, Past meetups. */
 export function PlaceCard({
   place,
@@ -226,12 +251,7 @@ export function PlaceCard({
   return (
     <article className="place-card">
       <div className="card-block place-intro">
-        <div className="place-image place-image-empty">
-          <span className="round-icon">
-            <Icon name="camera" size={20} />
-          </span>
-          <span>No image yet</span>
-        </div>
+        <PlaceImageSlot image={place.image} placeName={place.name} />
         {/* Only its author and Organizers can see a pending Place; the mark tells them it is not public yet. */}
         {place.status === 'pending' && <p className="waiting-mark">Waiting for approval</p>}
         <div className="place-title">

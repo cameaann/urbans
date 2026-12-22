@@ -12,7 +12,8 @@ export type IconName =
   | 'calendar'
   | 'camera'
   | 'instagram'
-  | 'pencil';
+  | 'pencil'
+  | 'trash';
 
 const PATHS: Record<IconName, string[]> = {
   building: [
@@ -49,6 +50,7 @@ const PATHS: Record<IconName, string[]> = {
     'M17.5 6.5h.01',
   ],
   pencil: ['M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z', 'm15 5 4 4'],
+  trash: ['M3 6h18', 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2', 'M10 11v6M14 11v6'],
 };
 
 /** Decorative: always hidden from screen readers, so the text beside it must say what it means. */

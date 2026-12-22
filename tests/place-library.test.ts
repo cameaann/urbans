@@ -91,6 +91,7 @@ describe('Place library, as an anonymous reader', () => {
       address: null,
       description: 'View to the sea fortress islands. Windy.',
       attributes: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true },
+      image: null,
       pastMeetups: [],
     });
   });

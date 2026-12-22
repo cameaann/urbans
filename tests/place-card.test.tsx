@@ -16,6 +16,7 @@ const nothingKnown: Place = {
   address: null,
   description: null,
   attributes: { indoorOutdoor: null, rainShelter: null, seating: null, toiletOrCafe: null, transportStop: null },
+  image: null,
   pastMeetups: [],
 };
 
@@ -290,5 +291,37 @@ describe('Place card', () => {
 
       expect(screen.getByText('1 past meetup, last on 4 Jan 2026')).toBeTruthy();
     });
+  });
+});
+
+describe('Place image on the card', () => {
+  const withImage: Place = {
+    ...kaivopuisto,
+    image: { url: 'https://example.test/storage/v1/object/public/place-images/a/b.jpg', author: 'Anna' },
+  };
+
+  it('shows the image large at the top, always with its author', () => {
+    render(<PlaceCard place={withImage} today={JULY} />);
+
+    const image = screen.getByRole('img', { name: 'Kaivopuisto shore' });
+    expect(image.getAttribute('src')).toBe(withImage.image!.url);
+    expect(image.closest('figure')?.textContent).toContain('by Anna');
+  });
+
+  it('without an image, shows the empty slot and no author', () => {
+    render(<PlaceCard place={kaivopuisto} today={JULY} />);
+
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText('No image yet')).toBeTruthy();
+    expect(screen.queryByText(/^by /)).toBeNull();
+  });
+
+  it('only shows the image: it is changed in the edit form, even by an Organizer', () => {
+    render(<PlaceCard place={kaivopuisto} today={JULY} editHref="/places/x/edit" />);
+    expect(screen.queryByRole('link', { name: /image/i })).toBeNull();
+    cleanup();
+
+    render(<PlaceCard place={withImage} today={JULY} editHref="/places/x/edit" />);
+    expect(screen.queryByRole('link', { name: /image/i })).toBeNull();
   });
 });

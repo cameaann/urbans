@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditPlaceForm } from '@/app/(map)/places/[id]/edit/edit-place-form';
 import type { Place } from '@/lib/place-library';
 
@@ -14,11 +14,19 @@ const steps: Place = {
   address: 'Unioninkatu 29, 00170 Helsinki',
   description: 'Wide steps above Senate Square.',
   attributes: { indoorOutdoor: 'outdoor', rainShelter: false, seating: true, toiletOrCafe: null, transportStop: true },
+  image: null,
   pastMeetups: [],
 };
 
-function renderForm(place: Place = steps) {
-  render(<EditPlaceForm place={place} action={async () => ({ error: null })} cancelHref={`/places/${place.id}`} />);
+function renderForm(place: Place = steps, canChangeImage = false) {
+  render(
+    <EditPlaceForm
+      place={place}
+      action={async () => ({ error: null })}
+      cancelHref={`/places/${place.id}`}
+      canChangeImage={canChangeImage}
+    />,
+  );
 }
 
 function checkedIn(group: HTMLElement): string | undefined {
@@ -64,5 +72,59 @@ describe('the form that edits a Place', () => {
 
     expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe(`/places/${steps.id}`);
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
+  });
+});
+
+describe('the image slot of the edit form, for an Organizer', () => {
+  const withImage: Place = { ...steps, image: { url: 'https://example.test/place-images/a/b.jpg', author: 'Anna' } };
+  const form = () => screen.getByRole('button', { name: 'Save' }).closest('form')!;
+
+  beforeEach(() => {
+    // jsdom has no object URLs; the preview only needs one to point at.
+    URL.createObjectURL = vi.fn(() => 'blob:chosen');
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  it('is where the image is chosen, and asks nothing else until it is', () => {
+    renderForm(steps, true);
+
+    expect(screen.getByLabelText('Choose an image')).toBeTruthy();
+    expect(screen.getByText('Add an image')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Author' })).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('shows the chosen image at once, and asks for its author and the confirmation', () => {
+    renderForm(steps, true);
+
+    const file = new File(['x'], 'sketch.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [file] } });
+
+    expect(screen.getByRole('img', { name: steps.name }).getAttribute('src')).toBe('blob:chosen');
+    const author = screen.getByRole('textbox', { name: 'Author' });
+    expect((author as HTMLInputElement).required).toBe(true);
+    expect((screen.getByRole('checkbox', { name: /I made this/ }) as HTMLInputElement).required).toBe(true);
+    fireEvent.input(author, { target: { value: 'Mia' } });
+    expect(screen.getByText('by Mia')).toBeTruthy();
+  });
+
+  it('marks the image there now for removal, sent with Save, and can keep it after all', () => {
+    renderForm(withImage, true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the image' }));
+    expect(new FormData(form()).get('image-remove')).toBe('yes');
+    expect(screen.getByText(/will be removed when you save/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(new FormData(form()).get('image-remove')).toBeNull();
+    expect(screen.getByText('by Anna')).toBeTruthy();
+  });
+
+  it('is only the image, with no way to change it, for anyone else', () => {
+    renderForm(withImage);
+
+    expect(screen.queryByLabelText(/Choose/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove the image' })).toBeNull();
+    expect(screen.getByText('by Anna')).toBeTruthy();
   });
 });
