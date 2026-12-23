@@ -2,9 +2,12 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PanelClose } from '@/components/panel-close';
 import { PlaceCard } from '@/components/place-card';
-import { getPlace } from '@/lib/place-library';
+import { changedFields, type ChangedField } from '@/components/place-change';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { SignedInPerson } from '@/lib/people';
+import { formValuesOf, getPlace, pendingEditBy, type Place } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
-import { canEditPlace, currentPerson, NOT_SAVED_NOTICE, refusedChangeText } from '../../current-person';
+import { canEditPlace, currentPerson, editsAsSuggestion, NOT_SAVED_NOTICE, refusedChangeText } from '../../current-person';
 import { setPlaceAttributeAction } from '../actions';
 
 type Props = {
@@ -16,20 +19,21 @@ export default async function PlacePage({ params, searchParams }: Props) {
   const [{ id }, { notice }] = await Promise.all([params, searchParams]);
   // The Place is read as the signed-in person: an approved Place is the same for everyone,
   // and a pending one is found only by its author and Organizers (ADR-0009).
-  const [place, person] = await Promise.all([getPlace(await sessionClient(), id), currentPerson()]);
+  const client = await sessionClient();
+  const [place, person] = await Promise.all([getPlace(client, id), currentPerson()]);
   const notSaved = notice === NOT_SAVED_NOTICE;
   if (!place) {
     // A change from the card was refused and the Place is gone too: say so, not only "not found".
     if (notSaved) return <ChangeToGonePlace />;
     notFound();
   }
-  const canEdit = canEditPlace(person, place);
+  const canEdit = canEditPlace(person);
+  const suggestedFields = await ownSuggestedFields(client, person, place);
 
   return (
     <main className="panel">
       <PanelClose />
       {notSaved && (
-        // Why, from the Place as it is now: approved meanwhile, or still pending.
         <p className="card-block panel-note form-error" role="alert">
           {refusedChangeText(place)}
         </p>
@@ -37,6 +41,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
       <PlaceCard
         place={place}
         today={new Date()}
+        suggestedFields={suggestedFields}
         setAttribute={canEdit ? setPlaceAttributeAction.bind(null, place.id) : undefined}
         editHref={canEdit ? `/places/${place.id}/edit` : undefined}
       />
@@ -47,6 +52,25 @@ export default async function PlacePage({ params, searchParams }: Props) {
       )}
     </main>
   );
+}
+
+/**
+ * What this Participant has suggested for the Place, to mark on its card. Only the marks hang
+ * on it: if it cannot be read, the card still shows the Place.
+ */
+async function ownSuggestedFields(
+  client: SupabaseClient,
+  person: SignedInPerson | null,
+  place: Place,
+): Promise<ChangedField[]> {
+  if (!person || !editsAsSuggestion(person, place)) return [];
+  try {
+    const change = await pendingEditBy(client, person.id, place.id);
+    return change ? changedFields(formValuesOf(place), change) : [];
+  } catch (error) {
+    console.error('Could not read the change waiting for approval:', error);
+    return [];
+  }
 }
 
 function ChangeToGonePlace() {

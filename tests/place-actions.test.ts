@@ -5,13 +5,14 @@ import {
   addPlace,
   approveSubmission,
   getPlace,
+  listSubmissions,
   PLACE_IMAGES_BUCKET,
   rejectSubmission,
   type PlaceFormValues,
 } from '@/lib/place-library';
-import { CHANGES_NOT_SAVED, NOT_SAVED_NOTICE, ONLY_ORGANIZERS_CHANGE_IMAGES, refusedChangeText, SAVE_FAILED } from '@/app/(map)/current-person';
+import { CHANGES_NOT_SAVED, ONLY_ORGANIZERS_CHANGE_IMAGES, refusedChangeText, SAVE_FAILED } from '@/app/(map)/current-person';
 import { NEEDS_CONSENT } from '@/lib/place-image';
-import { addPlaceAction, editPlaceAction, setPlaceAttributeAction } from '@/app/(map)/places/actions';
+import { addPlaceAction, approveSubmissionAction, editPlaceAction, setPlaceAttributeAction } from '@/app/(map)/places/actions';
 import { deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
 
 // The actions act as whoever the session cookies say; here, the client a test puts in.
@@ -116,15 +117,16 @@ async function whereSent(action: Promise<unknown>): Promise<string> {
 const NO_FORM_YET = { error: null };
 
 describe('a Participant saves the edit form of their pending Place after an Organizer decided on it', () => {
-  it('is told only Organizers change it now, if it was approved, and keeps what they typed', async () => {
+  it('has their changes saved as a suggestion, if it was approved', async () => {
     const { placeId, name } = await ownPendingPlace();
     await approveSubmission(await organizerClient(), { kind: 'new-place', placeId });
 
-    const result = await editPlaceAction(placeId, openedWith(name), NO_FORM_YET, editForm(`${name} renamed`));
+    expect(await whereSent(editPlaceAction(placeId, openedWith(name), NO_FORM_YET, editForm(`${name} renamed`)))).toBe(
+      `/places/${placeId}`,
+    );
 
-    expect(result.error).toBe(refusedChangeText({ status: 'approved' }));
-    expect(result.typed?.name).toBe(`${name} renamed`);
     expect((await getPlace(signedIn, placeId))?.name).toBe(name);
+    expect(await listSubmissions(signedIn)).toMatchObject([{ kind: 'edit', placeId, change: { name: `${name} renamed` } }]);
   });
 
   it('is told it is no longer here, if it was rejected', async () => {
@@ -138,7 +140,7 @@ describe('a Participant saves the edit form of their pending Place after an Orga
 
   it('still gets the form back, with what they typed, if reading the Place again fails', async () => {
     const { placeId, name } = await ownPendingPlace();
-    await approveSubmission(await organizerClient(), { kind: 'new-place', placeId });
+    await rejectSubmission(await organizerClient(), { kind: 'new-place', placeId });
     rereadFails = true;
 
     const result = await editPlaceAction(placeId, openedWith(name), NO_FORM_YET, editForm(`${name} renamed`));
@@ -164,14 +166,30 @@ describe('a Participant sets an attribute on their pending Place from its card',
     expect(await whereSent(setPlaceAttributeAction(placeId, attributeForm('rainShelter', 'yes')))).toBe('/submissions?notice=gone');
   });
 
-  it('sees the approved Place again, told the change was not saved, if an Organizer approved it meanwhile', async () => {
+  it('has it saved as a suggestion, if an Organizer approved the Place meanwhile', async () => {
     const { placeId } = await ownPendingPlace();
     await approveSubmission(await organizerClient(), { kind: 'new-place', placeId });
 
-    expect(await whereSent(setPlaceAttributeAction(placeId, attributeForm('rainShelter', 'yes')))).toBe(
-      `/places/${placeId}?notice=${NOT_SAVED_NOTICE}`,
-    );
+    await setPlaceAttributeAction(placeId, attributeForm('rainShelter', 'yes'));
+
     expect((await getPlace(signedIn, placeId))?.attributes.rainShelter).toBeNull();
+    expect(await listSubmissions(signedIn)).toMatchObject([{ kind: 'edit', placeId, change: { rainShelter: true } }]);
+  });
+});
+
+describe('an Organizer approves a pending edit from the submissions list', () => {
+  it('has it applied, and is told to look again when it no longer waits as they saw it', async () => {
+    const { placeId } = await ownPendingPlace();
+    const organizer = await organizerClient();
+    await approveSubmission(organizer, { kind: 'new-place', placeId });
+    await setPlaceAttributeAction(placeId, attributeForm('seating', 'yes'));
+    const [edit] = await listSubmissions(signedIn);
+    if (edit.kind !== 'edit') throw new Error('The submission is not an edit.');
+    signedIn = organizer;
+
+    expect(await whereSent(approveSubmissionAction(edit))).toBe('/submissions');
+    expect((await getPlace(signedIn, placeId))?.attributes.seating).toBe(true);
+    expect(await whereSent(approveSubmissionAction(edit))).toBe('/submissions?notice=edit-changed');
   });
 });
 

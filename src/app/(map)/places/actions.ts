@@ -19,10 +19,10 @@ import {
   type Place,
   type PlaceAttributes,
   type PlaceFormValues,
+  type SubmissionRef,
 } from '@/lib/place-library';
 import {
   CHANGES_NOT_SAVED,
-  NOT_ALLOWED_TO_WRITE,
   NOT_SAVED_NOTICE,
   ONLY_ORGANIZERS_CHANGE_IMAGES,
   refusedChangeText,
@@ -58,7 +58,7 @@ function formError(error: unknown, formData: FormData): PlaceFormResult {
   const typed = typedFromForm(formData);
   if (error instanceof InvalidPlace) return { error: error.message, typed };
   if (error instanceof DuplicatePlace) return { error: error.message, typed, existing: error.existing };
-  if (error instanceof WriteRefused) return { error: NOT_ALLOWED_TO_WRITE, typed };
+  if (error instanceof WriteRefused) return { error: CHANGES_NOT_SAVED, typed };
   console.error('Saving a Place failed:', error);
   return { error: SAVE_FAILED, typed };
 }
@@ -186,15 +186,16 @@ async function whyEditRefused(client: SupabaseClient, placeId: string): Promise<
  * The `notice` the submissions page is opened with after an approval, a rejection or a change
  * that did not go through. Fixed words in the URL, never the text itself, as NOT_SAVED_NOTICE.
  * `gone`: a change to a Place that is no longer there, for example one an Organizer rejected.
+ * `edit-changed`: a pending edit that was handled, or changed by its author, since the list was shown.
  */
-export type SubmissionNotice = 'already-on-map' | 'not-allowed' | 'gone';
+export type SubmissionNotice = 'already-on-map' | 'not-allowed' | 'gone' | 'edit-changed';
 
 /** Approves or rejects a submission from the submissions list, then shows the list again. */
-async function handleSubmissionAction(handle: typeof approveSubmission, placeId: string): Promise<void> {
+async function handleSubmissionAction(handle: typeof approveSubmission, submission: SubmissionRef): Promise<void> {
   const client = await signedInClient('/submissions');
   const query = new URLSearchParams();
   try {
-    await handle(client, { kind: 'new-place', placeId });
+    await handle(client, submission);
   } catch (error) {
     if (error instanceof DuplicatePlace) {
       query.set('notice', 'already-on-map' satisfies SubmissionNotice);
@@ -203,23 +204,28 @@ async function handleSubmissionAction(handle: typeof approveSubmission, placeId:
     } else if (error instanceof WriteRefused) {
       query.set('notice', 'not-allowed' satisfies SubmissionNotice);
     }
-    // Another Organizer got there first: the list, shown again, no longer has it.
+    // Another Organizer got there first: the list, shown again, no longer has it. An edit may
+    // still be there, changed by its author, so the list says to look again.
     else if (!(error instanceof SubmissionGone)) throw error;
+    else if (submission.kind === 'edit') query.set('notice', 'edit-changed' satisfies SubmissionNotice);
   }
-  // An approved Place joins the map in the layout.
+  // An approved Place joins the map in the layout; an approved edit may rename or move one.
   revalidatePath('/', 'layout');
   redirect(query.size ? `/submissions?${query}` : '/submissions');
 }
 
-export async function approveSubmissionAction(placeId: string): Promise<void> {
-  await handleSubmissionAction(approveSubmission, placeId);
+export async function approveSubmissionAction(submission: SubmissionRef): Promise<void> {
+  await handleSubmissionAction(approveSubmission, submission);
 }
 
-export async function rejectSubmissionAction(placeId: string): Promise<void> {
-  await handleSubmissionAction(rejectSubmission, placeId);
+export async function rejectSubmissionAction(submission: SubmissionRef): Promise<void> {
+  await handleSubmissionAction(rejectSubmission, submission);
 }
 
-/** Sets one attribute of a Place from its card, leaving the others as they are. */
+/**
+ * Sets one attribute of a Place from its card, leaving the others as they are. A Participant's
+ * change to an approved Place becomes a suggestion, which the card then shows on that tile.
+ */
 export async function setPlaceAttributeAction(placeId: string, formData: FormData): Promise<void> {
   const from = `/places/${placeId}`;
   const client = await signedInClient(from);
@@ -235,10 +241,10 @@ export async function setPlaceAttributeAction(placeId: string, formData: FormDat
       revalidatePath('/', 'layout');
       redirect(`/submissions?notice=${'gone' satisfies SubmissionNotice}`);
     }
-    // No longer allowed (for example approved meanwhile, or no longer an Organizer): show the
-    // Place as it is now, without the controls, with a line saying the change was not saved.
+    // Not allowed: show the Place as it is now, with a line saying the change was not saved.
     revalidatePath(from);
     redirect(`${from}?notice=${NOT_SAVED_NOTICE}`);
   }
-  revalidatePath(from);
+  // The layout too: a suggestion joins the count of submissions there.
+  revalidatePath('/', 'layout');
 }

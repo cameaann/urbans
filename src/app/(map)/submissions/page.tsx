@@ -3,7 +3,8 @@ import { redirect } from 'next/navigation';
 import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { calendarDateText, getPlace, listSubmissions } from '@/lib/place-library';
+import { changedFields } from '@/components/place-change';
+import { calendarDateText, getPlace, listSubmissions, type EditSubmission, type Submission, type SubmissionRef } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { currentPerson, refusedChangeText } from '../current-person';
 import { approveSubmissionAction, rejectSubmissionAction, type SubmissionNotice } from '../places/actions';
@@ -13,14 +14,15 @@ const NOTICE_TEXT: Record<SubmissionNotice, string> = {
   'already-on-map': 'Not approved: a Place of the same name is already on the map close by.',
   'not-allowed': 'Not saved: only Organizers approve and reject submissions.',
   gone: refusedChangeText(null),
+  'edit-changed': 'Nothing was done: this change was already handled, or its author has just changed it. Check the list again.',
 };
 
 type Props = { searchParams: Promise<{ notice?: string; existing?: string }> };
 
 /**
  * Submissions waiting for approval (ADR-0009). An Organizer sees all of them and approves or
- * rejects each one; a Participant sees their own, waiting. For now only new Places;
- * pending edits and images join this list with their own tickets.
+ * rejects each one; a Participant sees their own, waiting. New Places and changes to approved
+ * ones; pending images join this list with their own ticket (#12).
  */
 export default async function SubmissionsPage({ searchParams }: Props) {
   const { notice, existing } = await searchParams;
@@ -43,29 +45,31 @@ export default async function SubmissionsPage({ searchParams }: Props) {
       {noticeText && <SubmissionNoticeLine text={noticeText} placeThere={placeThere} />}
       <p className="past-meetup-history-meta">
         {isOrganizer
-          ? 'New Places that Participants added. Approving puts a Place on the map; rejecting deletes it.'
-          : 'Places you added. Others will see each one once an Organizer approves it.'}
+          ? 'New Places and changes that Participants suggested. Approving makes them public; rejecting deletes them.'
+          : 'Places you added and changes you suggested. Others will see each one once an Organizer approves it.'}
       </p>
       {submissions.length === 0 ? (
         <p className="panel-note">Nothing is waiting for approval.</p>
       ) : (
         <ol className="past-meetup-history submissions">
           {submissions.map((submission) => (
-            <li key={submission.placeId}>
+            <li key={submission.kind === 'edit' ? submission.editId : submission.placeId}>
               <Link href={`/places/${submission.placeId}`}>{submission.name}</Link>
               <p className="past-meetup-history-meta">
-                {submission.address ? `${submission.address} · ` : ''}New Place, added on{' '}
+                {submission.address ? `${submission.address} · ` : ''}
+                {submission.kind === 'edit' ? 'Change, suggested on ' : 'New Place, added on '}
                 {calendarDateText(submission.submittedOn)}
               </p>
+              {submission.kind === 'edit' && <WhatWouldChange submission={submission} />}
               {isOrganizer ? (
                 <div className="form-actions submission-actions">
-                  <form action={rejectSubmissionAction.bind(null, submission.placeId)}>
-                    <button type="submit" className="secondary-button" aria-label={`Reject ${submission.name}`}>
+                  <form action={rejectSubmissionAction.bind(null, refTo(submission))}>
+                    <button type="submit" className="secondary-button" aria-label={`Reject ${spokenName(submission)}`}>
                       Reject
                     </button>
                   </form>
-                  <form action={approveSubmissionAction.bind(null, submission.placeId)}>
-                    <button type="submit" aria-label={`Approve ${submission.name}`}>
+                  <form action={approveSubmissionAction.bind(null, refTo(submission))}>
+                    <button type="submit" aria-label={`Approve ${spokenName(submission)}`}>
                       Approve
                     </button>
                   </form>
@@ -78,6 +82,49 @@ export default async function SubmissionsPage({ searchParams }: Props) {
         </ol>
       )}
     </main>
+  );
+}
+
+/** Only what names the submission goes to the browser and back with its buttons. */
+function refTo(submission: Submission): SubmissionRef {
+  return submission.kind === 'edit'
+    ? { kind: 'edit', editId: submission.editId }
+    : { kind: 'new-place', placeId: submission.placeId };
+}
+
+function spokenName(submission: Submission): string {
+  return submission.kind === 'edit' ? `the change to ${submission.name}` : submission.name;
+}
+
+/** Each field a pending edit would change, with its value now and the one suggested. */
+function WhatWouldChange({ submission }: { submission: EditSubmission }) {
+  const fields = changedFields(submission.current, submission.change);
+  if (fields.length === 0) {
+    return <p className="submission-changes">Nothing would change: the Place already has these values.</p>;
+  }
+  return (
+    <ul className="submission-changes" aria-label={`Suggested changes to ${submission.name}`}>
+      {fields.map(({ field, label, from, to, href }) => (
+        <li key={field}>
+          <span className="changed-field">{label}:</span>{' '}
+          {from !== null && (
+            <>
+              <span className="changed-from">{from}</span> <span aria-hidden="true">→</span>
+              <span className="visually-hidden">to</span>{' '}
+            </>
+          )}
+          <span>{to}</span>
+          {href && (
+            <>
+              {' '}
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                See the new point
+              </a>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

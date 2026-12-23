@@ -1115,3 +1115,47 @@ body {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+
+/* ---------- pending edits: what a Participant suggests for an approved Place ---------- */
+
+/* On the card, under the field it would change; only its author sees it. */
+.suggestion-note {
+  margin: 6px 10px 8px;
+  padding: 4px 10px;
+  border: 1px dashed #8a948d;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #3c4440;
+  overflow-wrap: anywhere;
+}
+
+.tile .suggestion-note {
+  grid-column: 1 / -1;
+  margin: 6px 0 0;
+}
+
+.suggestion-hint {
+  margin: 10px 6px;
+}
+
+/* In the submissions list: each field an edit would change. */
+.submission-changes {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.past-meetup-history .submission-changes li + li {
+  margin-top: 4px;
+}
+
+.changed-field {
+  font-weight: 500;
+}
+
+.changed-from {
+  color: var(--muted);
+}

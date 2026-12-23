@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Icon, type IconName } from '@/components/icons';
+import type { ChangedField } from '@/components/place-change';
 import {
   calendarDateText,
   isOutOfSeason,
@@ -60,7 +61,26 @@ function kindAndSeasonText({ indoorOutdoor }: PlaceAttributes): string {
   return 'Indoor or outdoor not known yet';
 }
 
-function AttributeTile({ tile, setAttribute }: { tile: Tile; setAttribute?: SetAttributeAction }) {
+/** What this person suggested for one field, which only they see here until an Organizer approves it. */
+function SuggestionNote({ suggested }: { suggested: ChangedField | undefined }) {
+  if (!suggested) return null;
+  return (
+    <p className="suggestion-note">
+      Your suggestion: {suggested.field === 'point' && 'the point on the map '}
+      <strong>{suggested.to}</strong>, waiting for approval
+    </p>
+  );
+}
+
+function AttributeTile({
+  tile,
+  setAttribute,
+  suggested,
+}: {
+  tile: Tile;
+  setAttribute?: SetAttributeAction;
+  suggested?: ChangedField;
+}) {
   const text = STATE_TEXT[tile.state];
   return (
     <li className={`tile tile-${tile.state}`}>
@@ -70,7 +90,8 @@ function AttributeTile({ tile, setAttribute }: { tile: Tile; setAttribute?: SetA
         {text.shown}
       </span>
       <span className="visually-hidden">: {text.spoken}</span>
-      {setAttribute && (
+      <SuggestionNote suggested={suggested} />
+      {setAttribute && !suggested && (
         <AttributeChoices
           action={setAttribute}
           attribute={tile.attribute}
@@ -239,6 +260,7 @@ export function PlaceCard({
   today,
   setAttribute,
   editHref,
+  suggestedFields = [],
 }: {
   place: Place;
   today: Date;
@@ -246,8 +268,11 @@ export function PlaceCard({
   setAttribute?: SetAttributeAction;
   /** The page that edits the Place's name, point and description, for someone who may. */
   editHref?: string;
+  /** What the person looking has suggested and an Organizer has not approved yet (ADR-0009). */
+  suggestedFields?: ChangedField[];
 }) {
   const tiles = tilesFor(place.attributes);
+  const suggested = (field: ChangedField['field']) => suggestedFields.find((changed) => changed.field === field);
   return (
     <article className="place-card">
       <div className="card-block place-intro">
@@ -263,11 +288,14 @@ export function PlaceCard({
             </Link>
           )}
         </div>
+        <SuggestionNote suggested={suggested('name')} />
         {/* Right under the name: what tells two Places of one name apart. */}
         {place.address && <address className="place-address">{place.address}</address>}
+        <SuggestionNote suggested={suggested('address')} />
+        <SuggestionNote suggested={suggested('point')} />
         <div className="place-kind">
           <p>{kindAndSeasonText(place.attributes)}</p>
-          {setAttribute && (
+          {setAttribute && !suggested('indoorOutdoor') && (
             <AttributeChoices
               action={setAttribute}
               attribute="indoorOutdoor"
@@ -277,7 +305,9 @@ export function PlaceCard({
             />
           )}
         </div>
+        <SuggestionNote suggested={suggested('indoorOutdoor')} />
         {place.description && <p className="description">{place.description}</p>}
+        <SuggestionNote suggested={suggested('description')} />
       </div>
 
       {isOutOfSeason(place.attributes.indoorOutdoor, today) && (
@@ -289,7 +319,7 @@ export function PlaceCard({
 
       <ul className="tiles" aria-label="Place attributes">
         {tiles.map((t) => (
-          <AttributeTile key={t.name} tile={t} setAttribute={setAttribute} />
+          <AttributeTile key={t.name} tile={t} setAttribute={setAttribute} suggested={suggested(t.attribute)} />
         ))}
       </ul>
       {tiles.some((t) => t.state === 'unknown') && (

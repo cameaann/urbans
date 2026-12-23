@@ -28,12 +28,15 @@ export function EditPlaceForm({
   action,
   cancelHref,
   canChangeImage = false,
+  asSuggestion = false,
 }: {
   place: Place;
   action: (previous: PlaceFormResult, formData: FormData) => Promise<PlaceFormResult>;
   cancelHref: string;
   /** Whether the image slot lets this person add, replace or remove the image: Organizers only. */
   canChangeImage?: boolean;
+  /** Whether what is saved waits for an Organizer: a Participant's change to an approved Place. */
+  asSuggestion?: boolean;
 }) {
   const [result, formAction, pending] = useActionState(async (previous: EditFormState, formData: FormData) => {
     const attempt = previous.attempt + 1;
@@ -122,13 +125,18 @@ export function EditPlaceForm({
       {/* The point goes with the form; here it moves only with the address typed. */}
       <PointFields initial={place.point} editing />
 
+      {asSuggestion && (
+        <p className="form-hint suggestion-hint">
+          Others will see your changes once an Organizer approves them. Until then the Place stays as it is.
+        </p>
+      )}
       <div className="form-actions">
         {/* Leaves without saving: it only opens another page, so it is a link drawn as a button. */}
         <Link href={cancelHref} className="secondary-button">
           Cancel
         </Link>
         <button type="submit" disabled={pending || address.checking}>
-          {pending ? 'Saving…' : 'Save'}
+          {pending ? 'Saving…' : asSuggestion ? 'Suggest changes' : 'Save'}
         </button>
       </div>
     </form>

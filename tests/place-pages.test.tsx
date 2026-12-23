@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addPlace, approveSubmission, rejectSubmission } from '@/lib/place-library';
+import { addPlace, approveSubmission, rejectSubmission, updatePlace } from '@/lib/place-library';
 import { NOT_SAVED_NOTICE, refusedChangeText } from '@/app/(map)/current-person';
 import PlacePage from '@/app/(map)/places/[id]/page';
 import SubmissionsPage from '@/app/(map)/submissions/page';
@@ -69,20 +69,13 @@ function textOf(html: string): string {
 }
 
 describe('a Place page opened after a change from its card was refused', () => {
-  it('says only Organizers change it now, when it was approved meanwhile', async () => {
-    const { placeId } = await ownPendingPlace();
-    await approveSubmission(await organizerClient(), { kind: 'new-place', placeId });
-
-    expect(textOf(await placePage(placeId, NOT_SAVED_NOTICE))).toContain(refusedChangeText({ status: 'approved' }));
-  });
-
-  it('does not blame approval when the Place still waits', async () => {
-    const { placeId } = await ownPendingPlace();
+  it('says the change was not saved, above the Place as it is', async () => {
+    const { placeId, name } = await ownPendingPlace();
 
     const text = textOf(await placePage(placeId, NOT_SAVED_NOTICE));
 
     expect(text).toContain(refusedChangeText({ status: 'pending' }));
-    expect(text).not.toContain('approved Places');
+    expect(text).toContain(name);
   });
 
   it('says the change was not saved and the Place is gone, rather than only "not found"', async () => {
@@ -100,6 +93,36 @@ describe('a Place page opened after a change from its card was refused', () => {
     await rejectSubmission(await organizerClient(), { kind: 'new-place', placeId });
 
     await expect(placePage(placeId)).rejects.toBeInstanceOf(NotFound);
+  });
+});
+
+describe('a pending edit to an approved Place', () => {
+  async function suggestedSeating() {
+    const { placeId, name } = await ownPendingPlace();
+    await approveSubmission(await organizerClient(), { kind: 'new-place', placeId });
+    await updatePlace(signedIn, placeId, { seating: true });
+    return { placeId, name, author: signedIn };
+  }
+
+  it('is marked on the card for its author, and not for another Participant', async () => {
+    const { placeId } = await suggestedSeating();
+
+    expect(textOf(await placePage(placeId))).toContain('Your suggestion: Yes , waiting for approval');
+
+    signedIn = await participantClient();
+    expect(textOf(await placePage(placeId))).not.toContain('Your suggestion');
+  });
+
+  it('is in the submissions list with what would change, for an Organizer to approve or reject', async () => {
+    const { placeId, name } = await suggestedSeating();
+    signedIn = await organizerClient();
+
+    const html = renderToStaticMarkup(await SubmissionsPage({ searchParams: Promise.resolve({}) }));
+
+    expect(html).toContain(`href="/places/${placeId}"`);
+    expect(html).toContain(`aria-label="Approve the change to ${name}"`);
+    expect(html).toContain(`aria-label="Reject the change to ${name}"`);
+    expect(textOf(html)).toContain('Somewhere to sit: Not known yet → to Yes');
   });
 });
 

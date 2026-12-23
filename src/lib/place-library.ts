@@ -206,13 +206,7 @@ export async function getPlace(client: SupabaseClient, id: string): Promise<Plac
     point: { latitude: data.latitude, longitude: data.longitude },
     address: data.address,
     description: data.description,
-    attributes: {
-      indoorOutdoor: data.indoor_outdoor,
-      rainShelter: data.rain_shelter,
-      seating: data.seating,
-      toiletOrCafe: data.toilet_or_cafe,
-      transportStop: data.transport_stop,
-    },
+    attributes: attributesFromColumns(data),
     // The database never keeps an image without its author (places_image_has_author_and_consent).
     image: data.image_path ? { url: placeImageUrl(client, data.image_path), author: data.image_author } : null,
     pastMeetups: data.past_meetups.map((meetup) => ({ date: meetup.date, instagramUrl: meetup.instagram_url })),
@@ -354,6 +348,12 @@ export type PlaceFormValues = {
   attributes: PlaceAttributes;
 };
 
+/** What the edit form shows of a Place, and what a change to it is compared with. */
+export function formValuesOf(place: Place): PlaceFormValues {
+  const { name, address, description, point, attributes } = place;
+  return { name, address, description, ...point, attributes };
+}
+
 /**
  * What an edit form changed: only the fields that differ, once tidied, from the values the
  * form was opened with. Sending only these keeps a newer edit by someone else to the other
@@ -382,7 +382,11 @@ export function changesFrom(openedWith: PlaceFormValues, submitted: PlaceFormVal
   return change;
 }
 
-/** Changes a Place, field by field. A change with no fields changes nothing. */
+/**
+ * Changes a Place, field by field. A change with no fields changes nothing. A Participant's
+ * change to an approved Place is saved as their pending edit (ADR-0009), joining the one they
+ * already have waiting; the Place itself stays as it is until an Organizer approves the edit.
+ */
 export async function updatePlace(
   client: SupabaseClient,
   placeId: string,
@@ -397,18 +401,45 @@ export async function updatePlace(
     .eq('id', placeId)
     .select('status');
   if (error) throw refusedOr(error, 'change this Place');
-  // Row-level security skips rows a person may not update rather than raising an error,
-  // so a change that touched nothing was refused (or there is no such Place).
-  if (data.length === 0) throw new WriteRefused('change this Place');
   // An author's change to their pending Place is still a submission.
-  return { outcome: outcomeOf(data[0].status) };
+  if (data.length > 0) return { outcome: outcomeOf(data[0].status) };
+  // Row-level security skips rows a person may not update rather than raising an error, so
+  // this person may not write the Place directly: what they can do is suggest the change. The
+  // database refuses that too if there is no approved Place with this id.
+  const { error: suggestError } = await client.rpc('suggest_place_edit', { place_id: placeId, changes: columns });
+  if (suggestError) throw refusedOr(suggestError, 'change this Place');
+  return { outcome: 'submitted' };
 }
 
-/**
- * Something a Participant added that waits for an Organizer (ADR-0009). For now only a new
- * Place (a pending Place); pending edits and images join this list with their own tickets.
- */
-export type Submission = {
+/** The Place as it would be with the change: what its author sees in the edit form while the change waits. */
+export function withChange(place: Place, change: PlaceChange): Place {
+  const { name, address, description, latitude, longitude, ...attributes } = change;
+  return {
+    ...place,
+    name: name ?? place.name,
+    address: address ?? place.address,
+    // Null is a change of its own: the description is taken away.
+    description: description === undefined ? place.description : description,
+    point: { latitude: latitude ?? place.point.latitude, longitude: longitude ?? place.point.longitude },
+    attributes: { ...place.attributes, ...attributes },
+  };
+}
+
+/** The change this person has waiting for approval on an approved Place, or null if none. */
+export async function pendingEditBy(client: SupabaseClient, personId: string, placeId: string): Promise<PlaceChange | null> {
+  if (!UUID_PATTERN.test(placeId)) return null;
+  const { data, error } = await client
+    .from('place_edits')
+    .select('changes')
+    .eq('place_id', placeId)
+    .eq('created_by', personId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? changeFromColumns(data.changes) : null;
+}
+
+/** A new Place a Participant added: a pending Place. */
+export type NewPlaceSubmission = {
   kind: 'new-place';
   placeId: string;
   name: string;
@@ -417,33 +448,127 @@ export type Submission = {
   submittedOn: CalendarDate;
 };
 
+/** What a Participant would change in an approved Place: a pending edit. */
+export type EditSubmission = {
+  kind: 'edit';
+  /** A new one each time its author changes it, so nobody approves an edit they have not seen. */
+  editId: string;
+  placeId: string;
+  /** The Place's name and address now, before the change. */
+  name: string;
+  address: string | null;
+  /** The values now, to show next to the new ones. */
+  current: PlaceFormValues;
+  change: PlaceChange;
+  /** The day the edit was begun, in Helsinki; its author may have added to it since. */
+  submittedOn: CalendarDate;
+};
+
+/**
+ * Something a Participant added or changed that waits for an Organizer (ADR-0009). Pending
+ * images join these with their own ticket (#12).
+ */
+export type Submission = NewPlaceSubmission | EditSubmission;
+
 /** Which submission to approve or reject. */
-export type SubmissionRef = Pick<Submission, 'kind' | 'placeId'>;
+export type SubmissionRef = Pick<NewPlaceSubmission, 'kind' | 'placeId'> | Pick<EditSubmission, 'kind' | 'editId'>;
 
 /**
  * The submissions waiting for approval, oldest first: all of them for an Organizer, one's own
  * for a Participant, none for a reader with no login. Row-level security decides which.
  */
 export async function listSubmissions(client: SupabaseClient): Promise<Submission[]> {
-  const data = await readAllRows((from, to) =>
-    client
-      .from('places')
-      .select('id, name, address, created_at')
-      .eq('status', 'pending')
-      .order('created_at')
-      .order('id')
-      .range(from, to),
-  );
-  return data.map((place) => ({
-    kind: 'new-place',
-    placeId: place.id,
-    name: place.name,
-    address: place.address,
-    submittedOn: helsinkiCalendarDate(new Date(place.created_at)),
-  }));
+  const [places, edits] = await Promise.all([
+    readAllRows((from, to) =>
+      client
+        .from('places')
+        .select('id, name, address, created_at')
+        .eq('status', 'pending')
+        .order('created_at')
+        .order('id')
+        .range(from, to),
+    ),
+    readAllRows<PlaceEditRow>((from, to) =>
+      client
+        .from('place_edits')
+        .select(
+          'id, changes, created_at, places!inner (id, name, address, description, latitude, longitude, indoor_outdoor, rain_shelter, seating, toilet_or_cafe, transport_stop)',
+        )
+        .order('created_at')
+        .order('id')
+        .range(from, to)
+        .overrideTypes<PlaceEditRow[], { merge: false }>(),
+    ),
+  ]);
+  const waiting: { since: Date; submission: Submission }[] = [
+    ...places.map((place) => {
+      const since = new Date(place.created_at);
+      return {
+        since,
+        submission: {
+          kind: 'new-place' as const,
+          placeId: place.id,
+          name: place.name,
+          address: place.address,
+          submittedOn: helsinkiCalendarDate(since),
+        },
+      };
+    }),
+    ...edits.map(({ id, changes, created_at, places: place }) => {
+      const since = new Date(created_at);
+      return {
+        since,
+        submission: {
+          kind: 'edit' as const,
+          editId: id,
+          placeId: place.id,
+          name: place.name,
+          address: place.address,
+          current: {
+            name: place.name,
+            address: place.address,
+            description: place.description,
+            latitude: place.latitude,
+            longitude: place.longitude,
+            attributes: attributesFromColumns(place),
+          },
+          change: changeFromColumns(changes),
+          submittedOn: helsinkiCalendarDate(since),
+        },
+      };
+    }),
+  ];
+  return waiting.sort((a, b) => a.since.getTime() - b.since.getTime()).map(({ submission }) => submission);
 }
 
-/** The submission no longer waits: another Organizer has approved or rejected it already. */
+type AttributeColumns = {
+  indoor_outdoor: IndoorOutdoor;
+  rain_shelter: boolean | null;
+  seating: boolean | null;
+  toilet_or_cafe: boolean | null;
+  transport_stop: boolean | null;
+};
+
+/** The columns of a Place that people edit. */
+type EditableColumns = AttributeColumns & {
+  name: string;
+  address: string | null;
+  description: string | null;
+  latitude: number;
+  longitude: number;
+};
+
+type PlaceEditRow = {
+  id: string;
+  changes: Partial<EditableColumns>;
+  created_at: string;
+  places: EditableColumns & { id: string };
+};
+
+/**
+ * The submission no longer waits: another Organizer has approved or rejected it already, or
+ * the author has changed their edit, which now waits under a new id.
+ */
 export class SubmissionGone extends Error {
   constructor(options?: ErrorOptions) {
     super('This submission is no longer waiting for approval.', options);
@@ -454,40 +579,39 @@ export class SubmissionGone extends Error {
 // Postgres "no_data_found": the approve and reject functions found nothing waiting.
 export const NO_DATA_FOUND = 'P0002';
 
-/** How the database approves or rejects a pending Place, and what a refusal is called. */
-const SUBMISSION_DECISIONS = {
-  approve: { databaseFunction: 'approve_place', refused: 'approve submissions' },
-  reject: { databaseFunction: 'reject_place', refused: 'reject submissions' },
-} as const;
-
-async function decideSubmission(client: SupabaseClient, decision: keyof typeof SUBMISSION_DECISIONS, placeId: string) {
-  const { databaseFunction, refused } = SUBMISSION_DECISIONS[decision];
-  // No pending Place can have a malformed id: as getPlace, nothing waits by that id.
-  if (!UUID_PATTERN.test(placeId)) throw new SubmissionGone();
-  const { data, error } = await client.rpc(databaseFunction, { place_id: placeId });
+async function decideSubmission(client: SupabaseClient, decision: 'approve' | 'reject', submission: SubmissionRef) {
+  const isEdit = submission.kind === 'edit';
+  const id = isEdit ? submission.editId : submission.placeId;
+  // No submission can have a malformed id: as getPlace, nothing waits by that id.
+  if (!UUID_PATTERN.test(id)) throw new SubmissionGone();
+  // approve_place, reject_place, approve_place_edit or reject_place_edit.
+  const { data, error } = isEdit
+    ? await client.rpc(`${decision}_place_edit`, { edit_id: id })
+    : await client.rpc(`${decision}_place`, { place_id: id });
   if (error) {
     if (error.code === NO_DATA_FOUND) throw new SubmissionGone({ cause: error });
-    throw refusedOr(error, refused);
+    throw refusedOr(error, `${decision} submissions`);
   }
   // reject_place returns the image of the Place it deleted, if it had one: its file goes too.
-  if (decision === 'reject' && data) await deletePlaceImageFile(client, data as string);
+  if (!isEdit && decision === 'reject' && data) await deletePlaceImageFile(client, data as string);
 }
 
 /**
- * Approves a submission: a pending Place becomes public. Organizers only (WriteRefused for
- * anyone else); any Organizer may approve any submission. A Place that would be a second copy
- * of one on the map is refused with DuplicatePlace (ADR-0013).
+ * Approves a submission: a pending Place becomes public, or a pending edit's fields are written
+ * over the Place's current values, its other fields left as they are. Organizers only
+ * (WriteRefused for anyone else); any Organizer may approve any submission. One that would make
+ * a second copy of a Place on the map is refused with DuplicatePlace (ADR-0013), and still waits.
  */
 export async function approveSubmission(client: SupabaseClient, submission: SubmissionRef): Promise<void> {
-  await decideSubmission(client, 'approve', submission.placeId);
+  await decideSubmission(client, 'approve', submission);
 }
 
 /**
- * Rejects a submission: a pending Place is deleted, with its image file if it has one
- * (ADR-0009). Organizers only, as approveSubmission.
+ * Rejects a submission: a pending Place is deleted, with its image file if it has one, and a
+ * pending edit is deleted with nothing changed (ADR-0009). Organizers only, as approveSubmission.
  */
 export async function rejectSubmission(client: SupabaseClient, submission: SubmissionRef): Promise<void> {
-  await decideSubmission(client, 'reject', submission.placeId);
+  await decideSubmission(client, 'reject', submission);
 }
 
 /** A description as it is stored: no spaces around it, and none at all rather than an empty one. */
@@ -515,6 +639,34 @@ function placeColumns(change: PlaceChange): Record<string, unknown> {
     transport_stop: change.transportStop,
   };
   return Object.fromEntries(Object.entries(columns).filter(([, value]) => value !== undefined));
+}
+
+/** The five attributes from their columns. */
+function attributesFromColumns(columns: AttributeColumns): PlaceAttributes {
+  return {
+    indoorOutdoor: columns.indoor_outdoor,
+    rainShelter: columns.rain_shelter,
+    seating: columns.seating,
+    toiletOrCafe: columns.toilet_or_cafe,
+    transportStop: columns.transport_stop,
+  };
+}
+
+/** The other way from placeColumns: a pending edit's columns as a change, only the fields it has. */
+function changeFromColumns(columns: Partial<EditableColumns>): PlaceChange {
+  const change: PlaceChange = {
+    name: columns.name,
+    address: columns.address ?? undefined,
+    latitude: columns.latitude,
+    longitude: columns.longitude,
+    description: columns.description,
+    indoorOutdoor: columns.indoor_outdoor,
+    rainShelter: columns.rain_shelter,
+    seating: columns.seating,
+    toiletOrCafe: columns.toilet_or_cafe,
+    transportStop: columns.transport_stop,
+  };
+  return Object.fromEntries(Object.entries(change).filter(([, value]) => value !== undefined));
 }
 
 /**
