@@ -40,7 +40,8 @@ with the cloud `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. It is safe to run
 3. In the Vercel dashboard, *Project → Settings → Environment Variables*, set
    `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to the cloud
    Supabase values (*Supabase → Project Settings → API*), for both **Production** and
-   **Preview**.
+   **Preview**. Set `DIGITRANSIT_API_KEY` there too, for both: the key of the map search
+   ([ADR-0014](adr/0014-map-search-with-digitransit.md)).
 4. *Account Settings → Tokens*: create a token for GitHub Actions.
 
 ### 2. Cloud database connection

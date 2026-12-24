@@ -2,8 +2,9 @@ import type { Point } from '@/lib/place-library';
 
 /**
  * Searching the map by name, so a person adding a Place finds it without knowing its
- * coordinates. The search runs on Photon, an OpenStreetMap search made for suggestions
- * while typing, with no key (ADR-0012). It runs in the browser, as the person types.
+ * coordinates. The search runs on Digitransit, the Finnish public transport geocoder
+ * (ADR-0014). It needs a key, so only the server calls it: the browser asks our own
+ * `/map-search` route, through `map-search-client.ts`.
  */
 
 /** One answer to a search: what it is called, where it is, and its point on the map. */
@@ -18,33 +19,42 @@ export type MapSuggestion = {
   point: Point;
 };
 
-const SEARCH_URL = 'https://photon.komoot.io/api/';
-const REVERSE_URL = 'https://photon.komoot.io/reverse';
+/** What a call to the service needs; `fetchImpl` replaces the network in tests. */
+export type SearchOptions = { key: string; fetchImpl?: typeof fetch; signal?: AbortSignal };
+
+const SERVICE_URL = 'https://api.digitransit.fi/geocoding/v1/';
+
+/** How near, in kilometres, an address must be to say where a point is; none is nearer out at sea. */
+const ADDRESS_RADIUS_KM = 0.25;
 
 /**
- * The address of what stands at `point`, for a point set by a click on the map; null where
- * the service knows of nothing (out at sea, say).
+ * The address nearest to `point`, for a point set by a click on the map; null where
+ * the service knows of none nearby (out at sea, say).
  */
-export async function addressAt(
-  point: Point,
-  { fetchImpl = fetch, signal }: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
-): Promise<string | null> {
-  const url = new URL(REVERSE_URL);
-  url.searchParams.set('lat', String(point.latitude));
-  url.searchParams.set('lon', String(point.longitude));
-  url.searchParams.set('lang', 'en');
-  url.searchParams.set('limit', '1');
-  const response = await fetchImpl(url, { signal });
-  if (!response.ok) throw new Error(`The map search answered ${response.status}.`);
-  const features = ((await response.json()) as { features?: PhotonFeature[] })?.features;
-  if (!Array.isArray(features) || features.length === 0) return null;
-  return addressOf(features[0].properties ?? {});
+export async function addressAt(point: Point, options: SearchOptions): Promise<string | null> {
+  const features = await ask('reverse', {
+    'point.lat': point.latitude,
+    'point.lon': point.longitude,
+    'boundary.circle.radius': ADDRESS_RADIUS_KM,
+    layers: 'address',
+    size: 1,
+  }, options);
+  return features.length ? addressOf(features[0].properties ?? {}) : null;
 }
 
 // The Helsinki metropolitan area (Espoo, Helsinki, Vantaa and around), where the club meets.
-// Without it the service ranks the whole world: "Oodi" first finds a village in Botswana.
+// Without it the service answers from the whole of Finland.
 const HELSINKI_REGION = { west: 24.5, south: 60.05, east: 25.35, north: 60.45 };
 const HELSINKI_CENTRE = { latitude: 60.17, longitude: 24.94 };
+const AROUND_HELSINKI = {
+  'boundary.rect.min_lon': HELSINKI_REGION.west,
+  'boundary.rect.min_lat': HELSINKI_REGION.south,
+  'boundary.rect.max_lon': HELSINKI_REGION.east,
+  'boundary.rect.max_lat': HELSINKI_REGION.north,
+  // Within the region, nearer the centre first.
+  'focus.point.lat': HELSINKI_CENTRE.latitude,
+  'focus.point.lon': HELSINKI_CENTRE.longitude,
+};
 
 /** Fewer letters than this match too much to be useful, and only load the service. */
 export const MIN_SEARCH_LENGTH = 3;
@@ -52,13 +62,12 @@ export const MIN_SEARCH_LENGTH = 3;
 const MAX_SUGGESTIONS = 6;
 
 /** Places matching `query` around Helsinki, best first; none for a query that is too short. */
-export async function searchTheMap(
-  query: string,
-  { fetchImpl = fetch, signal }: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
-): Promise<MapSuggestion[]> {
+export async function searchTheMap(query: string, options: SearchOptions): Promise<MapSuggestion[]> {
   const text = query.trim();
   if (text.length < MIN_SEARCH_LENGTH) return [];
-  return suggestionsFrom({ features: await askTheSearch(text, { fetchImpl, signal }) }).slice(0, MAX_SUGGESTIONS);
+  // Stops, stations and city bikes are left out: they would crowd out the places themselves.
+  const features = await ask('autocomplete', { text, layers: 'venue,address,street,neighbourhood', ...AROUND_HELSINKI }, options);
+  return suggestionsFrom(features).slice(0, MAX_SUGGESTIONS);
 }
 
 /**
@@ -67,21 +76,19 @@ export async function searchTheMap(
  * looser (a city, half a word, another number) gives null, so a Place is never moved to
  * whatever the search happens to rank first.
  */
-export async function pointOfAddress(
-  address: string,
-  { fetchImpl = fetch, signal }: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
-): Promise<Point | null> {
+export async function pointOfAddress(address: string, options: SearchOptions): Promise<Point | null> {
   const typed = address.normalize('NFC').trim().toLowerCase();
   if (typed.length < MIN_SEARCH_LENGTH) return null;
   // A house number: digits, perhaps with a letter ("2", "14 b"); a five-digit postcode is not one.
   const number = /(?:^|[\s,])(\d{1,4}\s?[a-z]?)(?=$|[\s,])/.exec(typed)?.[1].replace(/\s/g, '');
-  for (const feature of await askTheSearch(address.trim(), { fetchImpl, signal })) {
-    const properties = feature.properties ?? {};
-    const street = (textOf(properties.street) || (textOf(properties.type) === 'street' ? textOf(properties.name) : '')).toLowerCase();
+  const features = await ask('search', { text: address.trim(), layers: 'address,street', size: 10, ...AROUND_HELSINKI }, options);
+  for (const feature of features) {
+    const { street: foundStreet, number: foundNumber } = streetOf(feature.properties ?? {});
+    const street = foundStreet.toLowerCase();
     if (!street || !typed.includes(street)) continue;
     if (number) {
       // "c 43" on Suomenlinna is typed "C 43" or just "43".
-      const found = textOf(properties.housenumber).toLowerCase().replace(/\s/g, '');
+      const found = foundNumber.toLowerCase().replace(/\s/g, '');
       if (!found || !(found === number || found.endsWith(number))) continue;
     }
     const point = pointOf(feature.geometry?.coordinates);
@@ -90,64 +97,82 @@ export async function pointOfAddress(
   return null;
 }
 
-/** The search service's answers for `text` around Helsinki, best first. */
-async function askTheSearch(
-  text: string,
-  { fetchImpl, signal }: { fetchImpl: typeof fetch; signal?: AbortSignal },
-): Promise<PhotonFeature[]> {
-  const url = new URL(SEARCH_URL);
-  url.searchParams.set('q', text);
-  url.searchParams.set('lang', 'en');
-  // Asks for more than are shown: the same object can come twice, under two kinds.
-  url.searchParams.set('limit', String(MAX_SUGGESTIONS * 2));
-  url.searchParams.set('bbox', [HELSINKI_REGION.west, HELSINKI_REGION.south, HELSINKI_REGION.east, HELSINKI_REGION.north].join(','));
-  // Within the region, nearer the centre first.
-  url.searchParams.set('lat', String(HELSINKI_CENTRE.latitude));
-  url.searchParams.set('lon', String(HELSINKI_CENTRE.longitude));
-  const response = await fetchImpl(url, { signal });
+/** The service's answers to one question, best first. Fails when the service fails. */
+async function ask(
+  endpoint: 'autocomplete' | 'search' | 'reverse',
+  params: Record<string, string | number>,
+  { key, fetchImpl = fetch, signal }: SearchOptions,
+): Promise<Feature[]> {
+  const url = new URL(endpoint, SERVICE_URL);
+  for (const [name, value] of Object.entries({ ...params, lang: 'en' })) url.searchParams.set(name, String(value));
+  // In a header, not the address, so the key does not end up in logs of addresses.
+  const response = await fetchImpl(url, { signal, headers: { 'digitransit-subscription-key': key } });
   if (!response.ok) throw new Error(`The map search answered ${response.status}.`);
   const features = ((await response.json()) as { features?: unknown })?.features;
-  return Array.isArray(features) ? (features as PhotonFeature[]) : [];
+  return Array.isArray(features) ? (features as Feature[]) : [];
 }
 
-type PhotonFeature = {
+type Feature = {
   properties?: Record<string, unknown>;
   geometry?: { coordinates?: unknown } | null;
 };
 
-function suggestionsFrom(answer: unknown): MapSuggestion[] {
-  const features = (answer as { features?: unknown })?.features;
-  if (!Array.isArray(features)) return [];
+function suggestionsFrom(features: Feature[]): MapSuggestion[] {
   const seen = new Set<string>();
   const suggestions: MapSuggestion[] = [];
-  for (const feature of features as PhotonFeature[]) {
+  for (const feature of features) {
     const properties = feature.properties ?? {};
     const name = textOf(properties.name);
     const point = pointOf(feature.geometry?.coordinates);
     if (!name || !point) continue;
-    const id = `${textOf(properties.osm_type)}${textOf(properties.osm_id)}` || `${name}@${point.latitude},${point.longitude}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    suggestions.push({ id, name, detail: detailOf(properties, name), address: addressOf(properties), point });
+    const detail = detailOf(properties, name);
+    // One place can come from two sources (OpenStreetMap and the address register). Two rows
+    // that read the same would not help the person choose, so the better match stands for both.
+    const shown = `${name}|${detail}`;
+    if (seen.has(shown)) continue;
+    seen.add(shown);
+    const id = textOf(properties.gid) || `${name}@${point.latitude},${point.longitude}`;
+    suggestions.push({ id, name, detail, address: addressOf(properties), point });
   }
   return suggestions;
 }
 
 /**
+ * The street and house number, as far as they are known. An address or a street may give
+ * them only in its name: "Mannerheiminaukio 2".
+ */
+function streetOf(properties: Record<string, unknown>): { street: string; number: string } {
+  const street = textOf(properties.street);
+  if (street) return { street, number: textOf(properties.housenumber) };
+  const name = textOf(properties.name);
+  if (properties.layer === 'street') return { street: name, number: '' };
+  if (properties.layer !== 'address') return { street: '', number: '' };
+  const parts = /^(.*\D)\s+(\d+\s?\S*)$/.exec(name);
+  return parts ? { street: parts[1], number: parts[2] } : { street: name, number: '' };
+}
+
+/**
  * An address as people in Finland write it: street and number, then postcode and city,
- * e.g. "Kuusilahdenkuja 1, 00340 Helsinki". A place that is itself a street (steps, a
- * square) gives its name as the street; one with no street (a park) gives its district.
- * Null when nothing nearer than a city is known.
+ * e.g. "Kuusilahdenkuja 1, 00340 Helsinki". A place with no street (a park) gives its
+ * neighbourhood. Null when nothing nearer than a city is known.
  */
 function addressOf(properties: Record<string, unknown>): string | null {
-  const street = textOf(properties.street) || (textOf(properties.type) === 'street' ? textOf(properties.name) : '');
-  const where = street
-    ? [street, textOf(properties.housenumber)].filter(Boolean).join(' ')
-    : textOf(properties.district) || textOf(properties.locality);
-  // A city alone ("Helsinki", say, for a point out on the water) does not say where a Place is.
+  const { street, number } = streetOf(properties);
+  const where = street ? [street, number].filter(Boolean).join(' ') : textOf(properties.neighbourhood);
+  // A city alone does not say where a Place is.
   if (!where) return null;
-  const town = [textOf(properties.postcode), textOf(properties.city)].filter(Boolean).join(' ');
+  const town = [postcodeOf(properties), cityOf(properties)].filter(Boolean).join(' ');
   return [where, town].filter(Boolean).join(', ');
+}
+
+function cityOf(properties: Record<string, unknown>): string {
+  return textOf(properties.localadmin) || textOf(properties.locality);
+}
+
+/** The service documents the postcode as a number, which would lose the zeros of "00100". */
+function postcodeOf(properties: Record<string, unknown>): string {
+  const postcode = textOf(properties.postalcode);
+  return postcode && postcode.padStart(5, '0');
 }
 
 /** GeoJSON gives [longitude, latitude]: the other way round from how people say it. */
@@ -159,26 +184,16 @@ function pointOf(coordinates: unknown): Point | null {
   return { latitude, longitude };
 }
 
+/** Where a suggestion is, and that it is a neighbourhood when it is one, not a place of that name. */
 function detailOf(properties: Record<string, unknown>, name: string): string {
-  const street = [textOf(properties.street), textOf(properties.housenumber)].filter(Boolean).join(' ');
-  const parts = [street, textOf(properties.district) || textOf(properties.locality), textOf(properties.city)];
-  // A district named like the place itself ("Kaivopuisto" in Kaivopuisto) still says where it is,
-  // but the same word twice in a row says nothing more.
+  const { street, number } = streetOf(properties);
+  const address = [street, number].filter(Boolean).join(' ');
+  const parts = [address === name ? '' : address, textOf(properties.neighbourhood), cityOf(properties)];
+  // The same word twice in a row says nothing more.
   const shown: string[] = [];
   for (const part of parts) if (part && part !== shown[shown.length - 1]) shown.push(part);
-  const where = shown.join(', ');
-  // What kind of place it is tells apart two answers of one name: the park Kaivopuisto
-  // and the district Kaivopuisto.
-  const kind = kindOf(properties.osm_value);
-  return [kind, where].filter(Boolean).join(' · ') || name;
-}
-
-/** OpenStreetMap's word for the kind of place, for people: "place_of_worship" → "Place of worship". */
-function kindOf(value: unknown): string {
-  const word = textOf(value).replace(/_/g, ' ');
-  // "yes" says only that something is, say, a building, not what kind.
-  if (word === '' || word === 'yes') return '';
-  return word[0].toUpperCase() + word.slice(1);
+  const kind = properties.layer === 'neighbourhood' ? 'Neighbourhood' : '';
+  return [kind, shown.join(', ')].filter(Boolean).join(' · ') || name;
 }
 
 function textOf(value: unknown): string {

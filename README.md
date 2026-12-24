@@ -29,6 +29,10 @@ npx supabase status     # copy "API URL" and the anon key into .env.local
 npm run dev             # http://localhost:3000
 ```
 
+For the map search, also put a Digitransit key into `.env.local` as `DIGITRANSIT_API_KEY`:
+register at https://portal-api.digitransit.fi, subscribe to the geocoding product and take
+the key from *Profile*. Everything else works without it.
+
 - `npm test` runs the tests against the running local Supabase.
 - `npm run typecheck` checks types.
 - `npm run db:reset` re-applies migrations and the development seed.
@@ -117,7 +121,7 @@ filter is nearly free to add later.
 | Framework | Next.js (App Router) + TypeScript — [ADR-0001](docs/adr/0001-nextjs-over-vite-spa.md) |
 | Data, auth, storage | Supabase (Postgres, row-level security) — [ADR-0002](docs/adr/0002-supabase-for-data-auth-and-storage.md) |
 | Map | Leaflet + OpenStreetMap tiles — [ADR-0003](docs/adr/0003-leaflet-with-openstreetmap-tiles.md) |
-| Map search | Photon (OpenStreetMap data, no key) — [ADR-0012](docs/adr/0012-map-search-with-photon.md) |
+| Map search | Digitransit geocoding (free, needs a key) — [ADR-0014](docs/adr/0014-map-search-with-digitransit.md) |
 | Hosting | Vercel |
 
 Reading the app needs no login; login gates writes only.
