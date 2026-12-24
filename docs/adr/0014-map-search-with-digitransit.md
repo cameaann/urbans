@@ -25,7 +25,9 @@ enough for it to stop answering, and typing a few names does much the same.
 - The route answers only people who are signed in, as the Place forms are, so
   nobody else can use up the key's quota.
 - The form behaves as before: a pause before each search, three letters or more,
-  and only around Helsinki. Stops, stations and city bikes are left out.
+  and only around Helsinki. Stops, stations and city bikes are left
+  out, and so are single house numbers until a number is typed: they would fill the
+  list before the places.
 
 ## Consequences
 
@@ -36,7 +38,11 @@ enough for it to stop answering, and typing a few names does much the same.
 - The terms ask for attribution, so the search field shows "© Digitransit" with
   the year.
 - The kind of place ("Park", "Museum") is no longer shown next to a suggestion:
-  the service does not give it.
+  the service gives only a coarse, undocumented category.
+- The suggestions know mostly Finnish names. When they find nothing, the route
+  asks the service's full search, which knows many English ones ("Suomenlinna
+  Church", "Helsinki Cathedral"), and keeps only its confident answers. Some
+  English names are still not found, such as "Central Library Oodi"; "Oodi" is.
 - Local development needs a key of its own for the search; everything else runs
   without one.
 

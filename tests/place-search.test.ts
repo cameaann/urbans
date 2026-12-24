@@ -77,8 +77,29 @@ describe('searching the map for a place', () => {
     expect(asked[0].pathname).toBe('/geocoding/v1/autocomplete');
     expect(asked[0].searchParams.get('text')).toBe('Oodi');
     // The key goes in the header only, never in the address.
-    expect(keys).toEqual([key]);
+    expect(new Set(keys)).toEqual(new Set([key]));
     expect(String(asked[0])).not.toContain(key);
+  });
+
+  it('asks for house numbers only when a number is typed, so they do not fill the list', async () => {
+    const { fetchImpl, asked } = serviceAnswering([]);
+
+    await searchTheMap('Suomenlinna', { key, fetchImpl });
+    await searchTheMap('Mannerheimintie 14', { key, fetchImpl });
+
+    expect(asked.filter((url) => url.pathname.endsWith('autocomplete')).map((url) => url.searchParams.get('layers')!.split(',').includes('address'))).toEqual([false, true]);
+  });
+
+  it('asks the full search when there are no suggestions, and keeps only its confident answers', async () => {
+    const asked: string[] = [];
+    const withConfidence = (feature: typeof suomenlinnaChurch | typeof kaivopuistoPark, confidence: number) => ({ ...feature, properties: { ...feature.properties, confidence } });
+    const fetchImpl = (async (input: URL) => {
+      asked.push(input.pathname.split('/').at(-1)!);
+      return Response.json({ features: asked.length === 1 ? [] : [withConfidence(suomenlinnaChurch, 1), withConfidence(kaivopuistoPark, 0.88)] });
+    }) as typeof fetch;
+
+    expect((await searchTheMap('Suomenlinna Church', { key, fetchImpl })).map((s) => s.name)).toEqual(['Suomenlinna Church']);
+    expect(asked).toEqual(['autocomplete', 'search']);
   });
 
   it('does not ask the service about fewer than three letters', async () => {

@@ -61,13 +61,23 @@ export const MIN_SEARCH_LENGTH = 3;
 
 const MAX_SUGGESTIONS = 6;
 
+/** From 0 to 1, how sure the full search must be: below this its answers have little to do with the question. */
+const MIN_CONFIDENCE = 0.9;
+
 /** Places matching `query` around Helsinki, best first; none for a query that is too short. */
 export async function searchTheMap(query: string, options: SearchOptions): Promise<MapSuggestion[]> {
   const text = query.trim();
   if (text.length < MIN_SEARCH_LENGTH) return [];
   // Stops, stations and city bikes are left out: they would crowd out the places themselves.
-  const features = await ask('autocomplete', { text, layers: 'venue,address,street,neighbourhood', ...AROUND_HELSINKI }, options);
-  return suggestionsFrom(features).slice(0, MAX_SUGGESTIONS);
+  // So would house numbers, until one is typed: "Suomenlinna" would give only "Suomenlinna D 9",
+  // "Suomenlinna D 8" and so on.
+  const layers = /\d/.test(text) ? 'address,venue,street,neighbourhood' : 'venue,street,neighbourhood';
+  const found = suggestionsFrom(await ask('autocomplete', { text, layers, ...AROUND_HELSINKI }, options));
+  if (found.length) return found.slice(0, MAX_SUGGESTIONS);
+  // Suggestions know mostly Finnish names; the slower full search knows English ones too
+  // ("Suomenlinna Church"), but also gives loose matches.
+  const looser = await ask('search', { text, layers, size: 10, ...AROUND_HELSINKI }, options);
+  return suggestionsFrom(looser.filter(({ properties }) => Number(properties?.confidence) >= MIN_CONFIDENCE)).slice(0, MAX_SUGGESTIONS);
 }
 
 /**
