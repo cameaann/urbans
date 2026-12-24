@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Point } from '@/lib/place-library';
-import { addressAt, MIN_SEARCH_LENGTH, pointOfAddress, type MapSuggestion } from '@/lib/place-search';
+import { addressAt, pointOfAddress } from '@/lib/map-search-client';
+import { MIN_SEARCH_LENGTH, type MapSuggestion } from '@/lib/place-search';
 import { useMovePoint } from '../point-picker';
 
 /** How long the marker has to stay put before its address is looked up, so a drag asks once. */

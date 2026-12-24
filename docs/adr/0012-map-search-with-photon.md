@@ -1,6 +1,6 @@
 # ADR-0012: Map search with Photon
 
-- **Status:** accepted
+- **Status:** superseded by [ADR-0014](0014-map-search-with-digitransit.md)
 - **Date:** 2026-12-01
 
 ## Context
