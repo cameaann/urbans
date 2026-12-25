@@ -103,7 +103,11 @@ export default function LeafletMap({ places, canAddPlaces }: { places: MapPlace[
     const created = L.map(container.current).setView(view.center, view.zoom);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      // Digitransit answers the map search (ADR-0014). Its terms ask for this credit, with the
+      // year the data was received.
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' +
+        ` | Search &copy; <a href="https://digitransit.fi/en/">Digitransit</a> ${new Date().getFullYear()}`,
     }).addTo(created);
     created.on('moveend', () => saveView(created));
     setMap(created);

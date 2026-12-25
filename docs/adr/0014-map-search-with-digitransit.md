@@ -35,8 +35,8 @@ enough for it to stop answering, and typing a few names does much the same.
   no longer goes to the search service.
 - There is a key to look after. Without it, or if it is revoked, the field says
   the search is not answering, and clicking the map still works.
-- The terms ask for attribution, so the search field shows "© Digitransit" with
-  the year.
+- The terms ask for attribution, so the corner of the map shows "Search ©
+  Digitransit" with the year, next to the OpenStreetMap credit.
 - The kind of place ("Park", "Museum") is no longer shown next to a suggestion:
   the service gives only a coarse, undocumented category.
 - The suggestions know mostly Finnish names. When they find nothing, the route

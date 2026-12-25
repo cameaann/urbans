@@ -141,8 +141,6 @@ export function MapSearch({ onPick }: { onPick: (suggestion: MapSuggestion) => v
         {answer.status === 'failed' && 'The map search is not answering. Find the place on the map and click it instead.'}
         {answer.status === 'found' && suggestions.length === 0 && 'Nothing found by that name. Find the place on the map and click it.'}
       </p>
-      {/* Digitransit's terms ask for this, with the year the data was received. */}
-      <p className="form-hint">Search data © Digitransit {new Date().getFullYear()}, © OpenStreetMap contributors</p>
     </div>
   );
 }
