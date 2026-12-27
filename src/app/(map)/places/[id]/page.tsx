@@ -5,7 +5,7 @@ import { PlaceCard } from '@/components/place-card';
 import { changedFields, type ChangedField } from '@/components/place-change';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SignedInPerson } from '@/lib/people';
-import { formValuesOf, getPlace, pendingEditBy, type Place } from '@/lib/place-library';
+import { formValuesOf, getPlace, pendingEditBy, pendingImageBy, type Place, type PlaceImage } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { canEditPlace, currentPerson, editsAsSuggestion, NOT_SAVED_NOTICE, refusedChangeText } from '../../current-person';
 import { setPlaceAttributeAction } from '../actions';
@@ -28,7 +28,10 @@ export default async function PlacePage({ params, searchParams }: Props) {
     notFound();
   }
   const canEdit = canEditPlace(person);
-  const suggestedFields = await ownSuggestedFields(client, person, place);
+  const [suggestedFields, suggestedImage] = await Promise.all([
+    ownSuggestedFields(client, person, place),
+    ownSuggestedImage(client, person, place),
+  ]);
 
   return (
     <main className="panel">
@@ -42,6 +45,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
         place={place}
         today={new Date()}
         suggestedFields={suggestedFields}
+        suggestedImage={suggestedImage}
         setAttribute={canEdit ? setPlaceAttributeAction.bind(null, place.id) : undefined}
         editHref={canEdit ? `/places/${place.id}/edit` : undefined}
       />
@@ -70,6 +74,21 @@ async function ownSuggestedFields(
   } catch (error) {
     console.error('Could not read the change waiting for approval:', error);
     return [];
+  }
+}
+
+/** The image this Participant has suggested for the Place; as ownSuggestedFields, only a mark hangs on it. */
+async function ownSuggestedImage(
+  client: SupabaseClient,
+  person: SignedInPerson | null,
+  place: Place,
+): Promise<PlaceImage | null> {
+  if (person?.role !== 'participant') return null;
+  try {
+    return await pendingImageBy(client, person.id, place.id);
+  } catch (error) {
+    console.error('Could not read the image waiting for approval:', error);
+    return null;
   }
 }
 

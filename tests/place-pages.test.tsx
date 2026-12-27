@@ -2,7 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addPlace, approveSubmission, rejectSubmission, updatePlace } from '@/lib/place-library';
+import sharp from 'sharp';
+import { setPlaceImage } from '@/lib/place-image';
+import { addPlace, approveSubmission, listSubmissions, rejectSubmission, updatePlace } from '@/lib/place-library';
 import { NOT_SAVED_NOTICE, refusedChangeText } from '@/app/(map)/current-person';
 import PlacePage from '@/app/(map)/places/[id]/page';
 import SubmissionsPage from '@/app/(map)/submissions/page';
@@ -123,6 +125,52 @@ describe('a pending edit to an approved Place', () => {
     expect(html).toContain(`aria-label="Approve the change to ${name}"`);
     expect(html).toContain(`aria-label="Reject the change to ${name}"`);
     expect(textOf(html)).toContain('Somewhere to sit: Not known yet → to Yes');
+  });
+});
+
+describe('an image a Participant suggested for an approved Place', () => {
+  async function suggestedImage() {
+    const { placeId, name } = await ownPendingPlace();
+    const organizer = await organizerClient();
+    await approveSubmission(organizer, { kind: 'new-place', placeId });
+    const bytes = await sharp({ create: { width: 300, height: 200, channels: 3, background: '#7a9ac4' } }).jpeg().toBuffer();
+    const file = new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' });
+    await setPlaceImage(signedIn, placeId, { file, author: 'Mikko', consent: true });
+    /** Rejecting it deletes its file, so the test leaves none behind. */
+    const cleanUp = async () => {
+      const image = (await listSubmissions(organizer)).find((s) => s.kind === 'image' && s.placeId === placeId);
+      if (image) await rejectSubmission(organizer, image);
+    };
+    return { placeId, name, organizer, cleanUp };
+  }
+
+  const submissionsPage = async () => renderToStaticMarkup(await SubmissionsPage({ searchParams: Promise.resolve({}) }));
+
+  it('is marked on the card for its author, and not for another Participant', async () => {
+    const { placeId, cleanUp } = await suggestedImage();
+
+    const html = await placePage(placeId);
+    expect(textOf(html)).toContain('Your suggestion: this image by Mikko , waiting for approval');
+    expect(html).toContain('/pending-place-images/');
+
+    signedIn = await participantClient();
+    expect(await placePage(placeId)).not.toContain('pending-place-images');
+    await cleanUp();
+  });
+
+  it('is in the submissions list with a preview, for an Organizer to approve or reject', async () => {
+    const { name, organizer, cleanUp } = await suggestedImage();
+
+    const own = await submissionsPage();
+    expect(own).toContain(`alt="Suggested image of ${name}"`);
+    expect(own).not.toContain('Approve the image');
+
+    signedIn = organizer;
+    const html = await submissionsPage();
+    expect(html).toContain(`alt="Suggested image of ${name}"`);
+    expect(html).toContain(`aria-label="Approve the image of ${name}"`);
+    expect(html).toContain(`aria-label="Reject the image of ${name}"`);
+    await cleanUp();
   });
 });
 

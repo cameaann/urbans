@@ -5,20 +5,26 @@ import { Icon } from '@/components/icons';
 import type { PlaceImage } from '@/lib/place-library';
 
 /**
- * The Place image inside the edit form, for an Organizer (issue #11): the image slot is the
- * file picker, and the new image shows there at once. Once a file is chosen, its author's name
+ * The Place image inside the edit form (issues #11, #12): the image slot is the file picker, and the new image shows there at once. Once a file is chosen, its author's name
  * and the confirmation "I made this, or its author agreed to it being shown here" (ADR-0008)
- * unfold under it. The image there now can be marked for removal. Nothing is sent until Save.
+ * unfold under it. An Organizer can mark the image there now for removal. Nothing is sent
+ * until the form is.
  *
  * What it sends with the form: `image` (the file, empty when none was chosen), `image-author`,
  * `image-consent` ("yes" when ticked), and `image-remove` ("yes" to remove the image there now).
  */
 export function PlaceImageField({
   image,
+  isWaiting = false,
+  canRemove,
   placeName,
   typedAuthor,
 }: {
   image: PlaceImage | null;
+  /** Whether `image` is the Participant's own, sent before and waiting for an Organizer. */
+  isWaiting?: boolean;
+  /** Whether to show the bin: Organizers only. */
+  canRemove: boolean;
   placeName: string;
   /** The author's name as typed before a failed save; the file itself is chosen again. */
   typedAuthor?: string;
@@ -82,15 +88,17 @@ export function PlaceImageField({
         {shownUrl && (
           // The bin and Change side by side at the slot's foot, away from the panel's close button.
           <div className="image-slot-actions">
-            <button
-              type="button"
-              className="image-slot-button remove-image-button"
-              onClick={remove}
-              aria-label={chosen ? 'Do not use this image' : 'Remove the image'}
-              title={chosen ? 'Do not use this image' : 'Remove the image'}
-            >
-              <Icon name="trash" size={16} />
-            </button>
+            {canRemove && (
+              <button
+                type="button"
+                className="image-slot-button remove-image-button"
+                onClick={remove}
+                aria-label={chosen ? 'Do not use this image' : 'Remove the image'}
+                title={chosen ? 'Do not use this image' : 'Remove the image'}
+              >
+                <Icon name="trash" size={16} />
+              </button>
+            )}
             {/* Opens the same file picker as the whole slot; the slot's own label names it for screen readers. */}
             <label htmlFor="place-image-file" className="image-slot-button" aria-hidden="true">
               <Icon name="camera" size={16} />
@@ -99,6 +107,7 @@ export function PlaceImageField({
           </div>
         )}
       </div>
+      {isWaiting && !chosen && <p className="suggestion-note">Your image, waiting for approval</p>}
       {removed && <input type="hidden" name="image-remove" value="yes" />}
       {removed && (
         <p className="form-hint image-removed-note">

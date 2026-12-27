@@ -189,7 +189,7 @@ async function whyEditRefused(client: SupabaseClient, placeId: string): Promise<
  * The `notice` the submissions page is opened with after an approval, a rejection or a change
  * that did not go through. Fixed words in the URL, never the text itself, as NOT_SAVED_NOTICE.
  * `gone`: a change to a Place that is no longer there, for example one an Organizer rejected.
- * `edit-changed`: a pending edit that was handled, or changed by its author, since the list was shown.
+ * `edit-changed`: a pending edit or image that was handled, or changed by its author, since the list was shown.
  */
 export type SubmissionNotice = 'already-on-map' | 'not-allowed' | 'gone' | 'edit-changed';
 
@@ -207,10 +207,10 @@ async function handleSubmissionAction(handle: typeof approveSubmission, submissi
     } else if (error instanceof WriteRefused) {
       query.set('notice', 'not-allowed' satisfies SubmissionNotice);
     }
-    // Another Organizer got there first: the list, shown again, no longer has it. An edit may
-    // still be there, changed by its author, so the list says to look again.
+    // Another Organizer got there first: the list, shown again, no longer has it. An edit or
+    // an image may still be there, changed by its author, so the list says to look again.
     else if (!(error instanceof SubmissionGone)) throw error;
-    else if (submission.kind === 'edit') query.set('notice', 'edit-changed' satisfies SubmissionNotice);
+    else if (submission.kind !== 'new-place') query.set('notice', 'edit-changed' satisfies SubmissionNotice);
   }
   // An approved Place joins the map in the layout; an approved edit may rename or move one.
   revalidatePath('/', 'layout');

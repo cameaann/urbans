@@ -1,9 +1,9 @@
 import { notFound, redirect } from 'next/navigation';
 import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
-import { formValuesOf, getPlace, pendingEditBy, withChange } from '@/lib/place-library';
+import { formValuesOf, getPlace, pendingEditBy, pendingImageBy, withChange } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
-import { canChangePlaceImage, currentPerson, editsAsSuggestion } from '../../../current-person';
+import { canRemovePlaceImage, currentPerson, editsAsSuggestion } from '../../../current-person';
 import { editPlaceAction } from '../../actions';
 import { EditPlaceForm } from './edit-place-form';
 
@@ -17,7 +17,11 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
   if (!place) notFound();
   const asSuggestion = editsAsSuggestion(person, place);
   // A Participant goes on from what they already suggested, not from the values now.
-  const waiting = asSuggestion ? await pendingEditBy(client, person.id, place.id) : null;
+  const [waiting, waitingImage] = await Promise.all([
+    asSuggestion ? pendingEditBy(client, person.id, place.id) : null,
+    // For their own pending Place too: an image waits apart from the Place it is for.
+    person.role === 'participant' ? pendingImageBy(client, person.id, place.id) : null,
+  ]);
   const shown = waiting ? withChange(place, waiting) : place;
 
   return (
@@ -29,7 +33,8 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
         place={shown}
         action={editPlaceAction.bind(null, place.id, formValuesOf(shown))}
         cancelHref={`/places/${place.id}`}
-        canChangeImage={canChangePlaceImage(person)}
+        waitingImage={waitingImage}
+        canRemoveImage={canRemovePlaceImage(person)}
         asSuggestion={asSuggestion}
       />
     </main>

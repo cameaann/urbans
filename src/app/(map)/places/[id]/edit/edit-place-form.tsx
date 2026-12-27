@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { useActionState, useRef } from 'react';
 import { Icon } from '@/components/icons';
-import { INDOOR_OUTDOOR_FIELD, PlaceImageSlot, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
+import { INDOOR_OUTDOOR_FIELD, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
 import { PLACE_IMAGE_MAX_UPLOAD_BYTES, TOO_LARGE } from '@/lib/image-size';
-import type { Place, PlaceAttributes } from '@/lib/place-library';
+import type { Place, PlaceAttributes, PlaceImage } from '@/lib/place-library';
 import { reducedInBrowser } from '@/lib/reduce-image-in-browser';
 import { PointFields } from '../../../point-picker';
 import type { PlaceFormResult } from '../../actions';
@@ -19,7 +19,7 @@ type EditFormState = PlaceFormResult & { attempt: number };
 
 /**
  * Editing a Place, laid out like its card so it is clear what changes where: the image
- * slot (an Organizer chooses the image right there, saved with the rest), the name, the address, indoor or outdoor, the description, and the same four tiles,
+ * slot (the image is chosen right there and sent with the rest), the name, the address, indoor or outdoor, the description, and the same four tiles,
  * each with Yes, No and "not known yet". The map cannot move the Place here: a stray click must
  * not change it. Its point moves only to the address typed, once that is found on the map.
  */
@@ -27,14 +27,17 @@ export function EditPlaceForm({
   place,
   action,
   cancelHref,
-  canChangeImage = false,
+  waitingImage = null,
+  canRemoveImage = false,
   asSuggestion = false,
 }: {
   place: Place;
   action: (previous: PlaceFormResult, formData: FormData) => Promise<PlaceFormResult>;
   cancelHref: string;
-  /** Whether the image slot lets this person add, replace or remove the image: Organizers only. */
-  canChangeImage?: boolean;
+  /** The image this Participant has sent for the Place, still waiting for an Organizer. */
+  waitingImage?: PlaceImage | null;
+  /** Whether the image slot lets this person remove the image: Organizers only. */
+  canRemoveImage?: boolean;
   /** Whether what is saved waits for an Organizer: a Participant's change to an approved Place. */
   asSuggestion?: boolean;
 }) {
@@ -63,12 +66,15 @@ export function EditPlaceForm({
     <form action={formAction} className="place-card place-card-form">
       <PlaceFormError result={result} />
       <div className="card-block place-intro">
-        {canChangeImage ? (
-          // A new one after each save: the form's file field is emptied, so the preview goes too.
-          <PlaceImageField key={result.attempt} image={place.image} placeName={place.name} typedAuthor={result.typed?.imageAuthor} />
-        ) : (
-          <PlaceImageSlot image={place.image} placeName={place.name} />
-        )}
+        {/* A new one after each save: the form's file field is emptied, so the preview goes too. */}
+        <PlaceImageField
+          key={result.attempt}
+          image={waitingImage ?? place.image}
+          isWaiting={waitingImage !== null}
+          canRemove={canRemoveImage}
+          placeName={place.name}
+          typedAuthor={result.typed?.imageAuthor}
+        />
         <label htmlFor="place-name" className="visually-hidden">
           Name
         </label>

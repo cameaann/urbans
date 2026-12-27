@@ -79,11 +79,10 @@ export const NOT_SAVED_NOTICE = 'not-saved';
 export const SAVE_FAILED = 'Not saved: something went wrong on our side. Please try again.';
 
 /**
- * Whether to show this person the controls that add, replace or remove a Place image. For now
- * only an Organizer's. The library already takes a Participant's image as a submission
- * (issue #12); its controls come with the design of that form.
+ * Whether to show this person the control that removes a Place image: Organizers only. Anyone
+ * who may edit a Place may add or replace its image; a Participant's waits for an Organizer.
  */
-export function canChangePlaceImage(person: SignedInPerson | null): boolean {
+export function canRemovePlaceImage(person: SignedInPerson | null): boolean {
   return person?.role === 'organizer';
 }
 

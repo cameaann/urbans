@@ -232,7 +232,7 @@ function AttributeChoices({
 
 /**
  * The image at the top of the card, always with its author's name (ADR-0008), or a shorter
- * empty slot. It is only shown here: an Organizer adds, replaces or removes it in the edit form.
+ * empty slot. It is only shown here: it is changed in the edit form.
  */
 export function PlaceImageSlot({ image, placeName }: { image: PlaceImage | null; placeName: string }) {
   if (!image) {
@@ -254,6 +254,18 @@ export function PlaceImageSlot({ image, placeName }: { image: PlaceImage | null;
   );
 }
 
+/** The image this person suggested, small under the current one, which stays until an Organizer approves it. */
+function SuggestedImageNote({ image }: { image: PlaceImage }) {
+  return (
+    <div className="suggestion-note suggested-image">
+      <img src={image.url} alt="" />
+      <p>
+        Your suggestion: this image <strong>by {image.author}</strong>, waiting for approval
+      </p>
+    </div>
+  );
+}
+
 /** The Place card: image slot, name, indoor or outdoor with its season, attribute tiles, description, Past meetups. */
 export function PlaceCard({
   place,
@@ -261,6 +273,7 @@ export function PlaceCard({
   setAttribute,
   editHref,
   suggestedFields = [],
+  suggestedImage = null,
 }: {
   place: Place;
   today: Date;
@@ -270,6 +283,8 @@ export function PlaceCard({
   editHref?: string;
   /** What the person looking has suggested and an Organizer has not approved yet (ADR-0009). */
   suggestedFields?: ChangedField[];
+  /** The image they have suggested, waiting too. */
+  suggestedImage?: PlaceImage | null;
 }) {
   const tiles = tilesFor(place.attributes);
   const suggested = (field: ChangedField['field']) => suggestedFields.find((changed) => changed.field === field);
@@ -277,6 +292,7 @@ export function PlaceCard({
     <article className="place-card">
       <div className="card-block place-intro">
         <PlaceImageSlot image={place.image} placeName={place.name} />
+        {suggestedImage && <SuggestedImageNote image={suggestedImage} />}
         {/* Only its author and Organizers can see a pending Place; the mark tells them it is not public yet. */}
         {place.status === 'pending' && <p className="waiting-mark">Waiting for approval</p>}
         <div className="place-title">

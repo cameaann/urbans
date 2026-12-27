@@ -1,10 +1,20 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { Icon } from '@/components/icons';
 import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { changedFields } from '@/components/place-change';
-import { calendarDateText, getPlace, listSubmissions, type EditSubmission, type ImageSubmission, type Submission, type SubmissionRef } from '@/lib/place-library';
+import {
+  calendarDateText,
+  getPlace,
+  listSubmissions,
+  pendingImageUrls,
+  type EditSubmission,
+  type ImageSubmission,
+  type Submission,
+  type SubmissionRef,
+} from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { currentPerson, refusedChangeText } from '../current-person';
 import { approveSubmissionAction, rejectSubmissionAction, type SubmissionNotice } from '../places/actions';
@@ -21,8 +31,8 @@ type Props = { searchParams: Promise<{ notice?: string; existing?: string }> };
 
 /**
  * Submissions waiting for approval (ADR-0009). An Organizer sees all of them and approves or
- * rejects each one; a Participant sees their own, waiting. New Places and changes to approved
- * ones; pending images join this list with their own ticket (#12).
+ * rejects each one; a Participant sees their own, waiting. New Places, changes to approved
+ * ones, and images.
  */
 export default async function SubmissionsPage({ searchParams }: Props) {
   const { notice, existing } = await searchParams;
@@ -34,9 +44,10 @@ export default async function SubmissionsPage({ searchParams }: Props) {
   // The Place already on the map, when approving found one: read here, by its id, so the
   // link's name comes from the database, never from the URL. getPlace refuses a malformed id.
   const [submissions, placeThere] = await Promise.all([
-    listSubmissions(client).then((all) => all.filter(isShown)),
+    listSubmissions(client),
     notice === 'already-on-map' && existing ? placeForLink(client, existing) : null,
   ]);
+  const imageUrls = await previewUrls(client, submissions);
 
   return (
     <main className="panel">
@@ -45,62 +56,112 @@ export default async function SubmissionsPage({ searchParams }: Props) {
       {noticeText && <SubmissionNoticeLine text={noticeText} placeThere={placeThere} />}
       <p className="past-meetup-history-meta">
         {isOrganizer
-          ? 'New Places and changes that Participants suggested. Approving makes them public; rejecting deletes them.'
-          : 'Places you added and changes you suggested. Others will see each one once an Organizer approves it.'}
+          ? 'New Places, changes and images that Participants suggested. Approving makes them public; rejecting deletes them.'
+          : 'Places you added, and changes and images you suggested. Others will see each one once an Organizer approves it.'}
       </p>
       {submissions.length === 0 ? (
         <p className="panel-note">Nothing is waiting for approval.</p>
       ) : (
-        <ol className="past-meetup-history submissions">
-          {submissions.map((submission) => (
-            <li key={submission.kind === 'edit' ? submission.editId : submission.placeId}>
-              <Link href={`/places/${submission.placeId}`}>{submission.name}</Link>
-              <p className="past-meetup-history-meta">
-                {submission.address ? `${submission.address} · ` : ''}
-                {submission.kind === 'edit' ? 'Change, suggested on ' : 'New Place, added on '}
-                {calendarDateText(submission.submittedOn)}
-              </p>
-              {submission.kind === 'edit' && <WhatWouldChange submission={submission} />}
-              {isOrganizer ? (
-                <div className="form-actions submission-actions">
-                  <form action={rejectSubmissionAction.bind(null, refTo(submission))}>
-                    <button type="submit" className="secondary-button" aria-label={`Reject ${spokenName(submission)}`}>
-                      Reject
-                    </button>
-                  </form>
-                  <form action={approveSubmissionAction.bind(null, refTo(submission))}>
-                    <button type="submit" aria-label={`Approve ${spokenName(submission)}`}>
-                      Approve
-                    </button>
-                  </form>
+        <ol className="submissions">
+          {submissions.map((submission) => {
+            const previewUrl = submission.kind === 'image' ? imageUrls.get(submission.imagePath) : undefined;
+            return (
+              <li key={keyOf(submission)}>
+                {/* The whole head opens the Place; only its name is the link's text. */}
+                <div className="submission-head">
+                  <Link href={`/places/${submission.placeId}`}>{submission.name}</Link>
+                  <Icon name="chevron" size={18} />
+                  {submission.address && <p className="past-meetup-history-meta">{submission.address}</p>}
+                  <p className="past-meetup-history-meta">
+                    {KIND_TEXT[submission.kind]} · {calendarDateText(submission.submittedOn)}
+                  </p>
                 </div>
-              ) : (
-                <p className="waiting-mark">Waiting for approval</p>
-              )}
-            </li>
-          ))}
+                {submission.kind === 'edit' && <WhatWouldChange submission={submission} />}
+                {submission.kind === 'image' && <SuggestedImage submission={submission} url={previewUrl} />}
+                {isOrganizer ? (
+                  <div className="submission-actions">
+                    <form action={rejectSubmissionAction.bind(null, refTo(submission))}>
+                      <button type="submit" className="quiet-button" aria-label={`Reject ${spokenName(submission)}`}>
+                        Reject
+                      </button>
+                    </form>
+                    {/* An image nobody can see here is not approved unseen. */}
+                    {(submission.kind !== 'image' || previewUrl) && (
+                      <form action={approveSubmissionAction.bind(null, refTo(submission))}>
+                        <button type="submit" className="small-button" aria-label={`Approve ${spokenName(submission)}`}>
+                          Approve
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                ) : (
+                  <p className="waiting-mark">Waiting for approval</p>
+                )}
+              </li>
+            );
+          })}
         </ol>
       )}
     </main>
   );
 }
 
-type ShownSubmission = Exclude<Submission, ImageSubmission>;
+const KIND_TEXT: Record<Submission['kind'], string> = { 'new-place': 'New Place', edit: 'Change', image: 'Image' };
 
-/** Pending images (#12) are listed once their preview is designed; until then no form sends one. */
-function isShown(submission: Submission): submission is ShownSubmission {
-  return submission.kind !== 'image';
+function keyOf(submission: Submission): string {
+  return submission.kind === 'edit' ? submission.editId : submission.kind === 'image' ? submission.imageId : submission.placeId;
 }
 
 /** Only what names the submission goes to the browser and back with its buttons. */
-function refTo(submission: ShownSubmission): SubmissionRef {
-  return submission.kind === 'edit'
-    ? { kind: 'edit', editId: submission.editId }
-    : { kind: 'new-place', placeId: submission.placeId };
+function refTo(submission: Submission): SubmissionRef {
+  switch (submission.kind) {
+    case 'edit':
+      return { kind: 'edit', editId: submission.editId };
+    case 'image':
+      return { kind: 'image', imageId: submission.imageId };
+    case 'new-place':
+      return { kind: 'new-place', placeId: submission.placeId };
+  }
 }
 
-function spokenName(submission: ShownSubmission): string {
-  return submission.kind === 'edit' ? `the change to ${submission.name}` : submission.name;
+function spokenName(submission: Submission): string {
+  if (submission.kind === 'edit') return `the change to ${submission.name}`;
+  if (submission.kind === 'image') return `the image of ${submission.name}`;
+  return submission.name;
+}
+
+/** Addresses of the images in the list. If they cannot be read, the list still shows, without the images. */
+async function previewUrls(client: SupabaseClient, submissions: Submission[]): Promise<Map<string, string>> {
+  const paths = submissions.flatMap((submission) => (submission.kind === 'image' ? [submission.imagePath] : []));
+  try {
+    return await pendingImageUrls(client, paths);
+  } catch (error) {
+    console.error('Could not read the images waiting for approval:', error);
+    return new Map();
+  }
+}
+
+/** The suggested image, large, and under it, small, the one it would replace. */
+function SuggestedImage({ submission, url }: { submission: ImageSubmission; url: string | undefined }) {
+  const { name, imageAuthor, current } = submission;
+  return (
+    <>
+      {url ? (
+        <figure className="place-image place-image-shown">
+          <img src={url} alt={`Suggested image of ${name}`} />
+          <figcaption>by {imageAuthor}</figcaption>
+        </figure>
+      ) : (
+        <p className="submission-changes">The image by {imageAuthor} cannot be shown now. Open this page again later.</p>
+      )}
+      {current && (
+        <div className="replaced-image">
+          <img src={current.url} alt={`Image of ${name} now`} />
+          <p>Replaces the image by {current.author}</p>
+        </div>
+      )}
+    </>
+  );
 }
 
 /** Each field a pending edit would change, with its value now and the one suggested. */
@@ -113,20 +174,24 @@ function WhatWouldChange({ submission }: { submission: EditSubmission }) {
     <ul className="submission-changes" aria-label={`Suggested changes to ${submission.name}`}>
       {fields.map(({ field, label, from, to, href }) => (
         <li key={field}>
-          <span className="changed-field">{label}:</span>{' '}
-          {from !== null && (
+          {href ? (
+            // The suggested point, opened on a map.
+            <a href={href} target="_blank" rel="noopener noreferrer" className="new-point">
+              <Icon name="pin" size={15} />
+              <span>
+                {label} {to}
+              </span>
+            </a>
+          ) : (
             <>
-              <span className="changed-from">{from}</span> <span aria-hidden="true">→</span>
-              <span className="visually-hidden">to</span>{' '}
-            </>
-          )}
-          <span>{to}</span>
-          {href && (
-            <>
-              {' '}
-              <a href={href} target="_blank" rel="noopener noreferrer">
-                See the new point
-              </a>
+              <span className="changed-field">{label}:</span>{' '}
+              {from !== null && (
+                <>
+                  <span className="changed-from">{from}</span> <span aria-hidden="true">→</span>
+                  <span className="visually-hidden">to</span>{' '}
+                </>
+              )}
+              <span>{to}</span>
             </>
           )}
         </li>

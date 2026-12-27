@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditPlaceForm } from '@/app/(map)/places/[id]/edit/edit-place-form';
-import type { Place } from '@/lib/place-library';
+import type { Place, PlaceImage } from '@/lib/place-library';
 
 afterEach(cleanup);
 
@@ -18,13 +18,13 @@ const steps: Place = {
   pastMeetups: [],
 };
 
-function renderForm(place: Place = steps, canChangeImage = false) {
+function renderForm(place: Place = steps, image: { canRemoveImage?: boolean; waitingImage?: PlaceImage } = {}) {
   render(
     <EditPlaceForm
       place={place}
       action={async () => ({ error: null })}
       cancelHref={`/places/${place.id}`}
-      canChangeImage={canChangeImage}
+      {...image}
     />,
   );
 }
@@ -40,7 +40,7 @@ describe('the form that edits a Place', () => {
     expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toBe('Helsinki Cathedral steps');
     expect((screen.getByRole('textbox', { name: 'Address' }) as HTMLInputElement).value).toBe('Unioninkatu 29, 00170 Helsinki');
     expect((screen.getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement).value).toBe('Wide steps above Senate Square.');
-    expect(screen.getByText('No image yet')).toBeTruthy();
+    expect(screen.getByText('Add an image')).toBeTruthy();
   });
 
   it('has the same four tiles as the card, each set to the Place’s value, "not known yet" included', () => {
@@ -75,7 +75,7 @@ describe('the form that edits a Place', () => {
   });
 });
 
-describe('the image slot of the edit form, for an Organizer', () => {
+describe('the image slot of the edit form', () => {
   const withImage: Place = { ...steps, image: { url: 'https://example.test/place-images/a/b.jpg', author: 'Anna' } };
   const form = () => screen.getByRole('button', { name: 'Save' }).closest('form')!;
 
@@ -86,7 +86,7 @@ describe('the image slot of the edit form, for an Organizer', () => {
   });
 
   it('is where the image is chosen, and asks nothing else until it is', () => {
-    renderForm(steps, true);
+    renderForm();
 
     expect(screen.getByLabelText('Choose an image')).toBeTruthy();
     expect(screen.getByText('Add an image')).toBeTruthy();
@@ -95,7 +95,7 @@ describe('the image slot of the edit form, for an Organizer', () => {
   });
 
   it('shows the chosen image at once, and asks for its author and the confirmation', () => {
-    renderForm(steps, true);
+    renderForm();
 
     const file = new File(['x'], 'sketch.jpg', { type: 'image/jpeg' });
     fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [file] } });
@@ -108,8 +108,8 @@ describe('the image slot of the edit form, for an Organizer', () => {
     expect(screen.getByText('by Mia')).toBeTruthy();
   });
 
-  it('marks the image there now for removal, sent with Save, and can keep it after all', () => {
-    renderForm(withImage, true);
+  it('lets an Organizer mark the image there now for removal, sent with Save, and keep it after all', () => {
+    renderForm(withImage, { canRemoveImage: true });
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove the image' }));
     expect(new FormData(form()).get('image-remove')).toBe('yes');
@@ -120,11 +120,24 @@ describe('the image slot of the edit form, for an Organizer', () => {
     expect(screen.getByText('by Anna')).toBeTruthy();
   });
 
-  it('is only the image, with no way to change it, for anyone else', () => {
+  it('lets a Participant choose another image, but not remove the one there', () => {
     renderForm(withImage);
 
-    expect(screen.queryByLabelText(/Choose/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Remove the image' })).toBeNull();
+    expect(screen.getByLabelText('Choose a new image')).toBeTruthy();
     expect(screen.getByText('by Anna')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Remove the image' })).toBeNull();
+    expect(screen.queryByText(/waiting for approval/)).toBeNull();
+  });
+
+  it('shows a Participant their own waiting image, marked, until they choose another', () => {
+    renderForm(withImage, { waitingImage: { url: 'https://example.test/pending.jpg', author: 'Mikko' } });
+
+    expect(screen.getByText('by Mikko')).toBeTruthy();
+    expect(screen.queryByText('by Anna')).toBeNull();
+    expect(screen.getByText('Your image, waiting for approval')).toBeTruthy();
+
+    const file = new File(['x'], 'sketch.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Choose a new image'), { target: { files: [file] } });
+    expect(screen.queryByText('Your image, waiting for approval')).toBeNull();
   });
 });

@@ -589,16 +589,6 @@ body {
   text-decoration: none;
 }
 
-/* Approve and Reject: each button is its own form, so the forms share the row. */
-.submission-actions {
-  margin-top: 8px;
-}
-
-.submission-actions form {
-  display: flex;
-  flex: 1;
-}
-
 .form-actions button.secondary-button {
   border: 1px solid #b9c2bb;
   background: white;
@@ -921,7 +911,7 @@ body {
   font-size: 13px;
 }
 
-/* The image slot of the edit form, for an Organizer: the slot picks the file, author and confirmation unfold under it. */
+/* The image slot of the edit form: the slot picks the file, author and confirmation unfold under it. */
 .image-slot {
   position: relative;
 }
@@ -1139,7 +1129,172 @@ body {
   margin: 10px 6px;
 }
 
-/* In the submissions list: each field an edit would change. */
+/* The suggested image: a small picture beside the words. */
+.suggested-image {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.suggested-image img {
+  flex: none;
+  width: 84px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.suggested-image p {
+  margin: 0;
+}
+
+/* ---------- the submissions list ---------- */
+
+.submissions {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.submissions > li {
+  min-width: 0;
+  padding: 14px 16px 12px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.submission-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.submission-head a {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+/* The link covers the address and the date too, so all of the head opens the Place. */
+.submission-head a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.submission-head a:focus-visible {
+  outline: none;
+}
+
+.submission-head a:focus-visible::after,
+.new-point:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+.submission-head .icon {
+  color: #8a948d;
+  transition: transform 0.15s, color 0.15s;
+}
+
+.submission-head:hover .icon {
+  color: var(--ink);
+  transform: translateX(3px);
+}
+
+.submission-head p {
+  grid-column: 1 / -1;
+}
+
+.submissions .place-image {
+  margin-top: 10px;
+  border-radius: 14px;
+}
+
+.submissions .waiting-mark {
+  margin: 10px 0 0;
+}
+
+.new-point {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.new-point .icon {
+  flex: none;
+  color: #5d6660;
+}
+
+.new-point:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* The image an approved one would take the place of. */
+.replaced-image {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #3c4440;
+}
+
+.replaced-image img {
+  flex: none;
+  width: 72px;
+  height: 50px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.replaced-image p {
+  margin: 0;
+}
+
+/* Reject in plain words, Approve as one small dark button, at the right of the card's foot. */
+.submission-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.quiet-button,
+.small-button {
+  min-height: 36px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #3c4440;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.quiet-button:hover {
+  background: rgba(18, 22, 20, 0.06);
+}
+
+.small-button {
+  background: var(--ink);
+  color: white;
+}
+
+/* Each field an edit would change. */
 .submission-changes {
   margin: 6px 0 0;
   padding: 0;
@@ -1148,7 +1303,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-.past-meetup-history .submission-changes li + li {
+.submission-changes li + li {
   margin-top: 4px;
 }
 
