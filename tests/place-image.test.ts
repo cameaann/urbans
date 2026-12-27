@@ -170,12 +170,16 @@ describe('only an Organizer changes a Place image', () => {
     expect(await filesOf(placeId)).toHaveLength(1);
   });
 
-  it('a Participant cannot add one, and nothing is stored', async () => {
+  it('a Participant cannot set one directly, in the database or in the public bucket', async () => {
     const { placeId } = await placeWithOrganizer();
+    const participant = await participantClient();
+    const path = `${placeId}/made-up.jpg`;
 
-    await expect(
-      setPlaceImage(await participantClient(), placeId, { file: await photo(), author: 'Anna', consent: true }),
-    ).rejects.toThrow(WriteRefused);
+    const upload = await participant.storage.from(PLACE_IMAGES_BUCKET).upload(path, await photo(), { contentType: 'image/jpeg' });
+    const set = await participant.rpc('set_place_image', { place_id: placeId, new_path: path, author: 'Anna', author_consent: true });
+
+    expect(upload.error).not.toBeNull();
+    expect(set.error?.code).toBe('42501');
     expect(await filesOf(placeId)).toEqual([]);
   });
 

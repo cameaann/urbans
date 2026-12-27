@@ -24,7 +24,7 @@ import {
 import {
   CHANGES_NOT_SAVED,
   NOT_SAVED_NOTICE,
-  ONLY_ORGANIZERS_CHANGE_IMAGES,
+  ONLY_ORGANIZERS_REMOVE_IMAGES,
   refusedChangeText,
   SAVE_FAILED,
   signedInClient,
@@ -93,8 +93,9 @@ export async function addPlaceAction(_previous: PlaceFormResult, formData: FormD
 
 /**
  * Saves the edit form. `openedWith` is what the form showed when it was opened, bound in
- * by the page, so only the fields this person changed are written. An Organizer's form also
- * sends the Place image: a new one with its author and confirmation, or the word to remove it.
+ * by the page, so only the fields this person changed are written. The form may also send the
+ * Place image: a new one with its author and confirmation (a Participant's waits for approval),
+ * or, from an Organizer, the word to remove it.
  * The image goes first, since it can fail for reasons of its own (a file that is not an image,
  * say): then nothing is saved and the form says why.
  */
@@ -121,7 +122,10 @@ export async function editPlaceAction(
       if (imageChange === 'remove') await removePlaceImage(client, placeId);
       else await setPlaceImage(client, placeId, imageChange);
     } catch (error) {
-      return { error: imageErrorText(error), typed: typedFromForm(formData) };
+      const typed = typedFromForm(formData);
+      if (!(error instanceof WriteRefused)) return { error: imageErrorText(error), typed };
+      const refused = imageChange === 'remove' ? ONLY_ORGANIZERS_REMOVE_IMAGES : await whyEditRefused(client, placeId);
+      return { error: refused, typed };
     }
     // Saved now: if the rest is refused below, the form shows the new image as the one there.
     revalidatePath('/', 'layout');
@@ -140,7 +144,7 @@ export async function editPlaceAction(
 
 /**
  * The image change the edit form sends, if any: a chosen file with its author and confirmation,
- * or "remove" for the image there now. Only an Organizer's form has these fields.
+ * or "remove" for the image there now.
  */
 function imageChangeFromForm(formData: FormData): NewPlaceImage | 'remove' | null {
   const file = formData.get('image');
@@ -157,7 +161,6 @@ function imageChangeFromForm(formData: FormData): NewPlaceImage | 'remove' | nul
 
 function imageErrorText(error: unknown): string {
   if (error instanceof InvalidPlaceImage) return error.message;
-  if (error instanceof WriteRefused) return ONLY_ORGANIZERS_CHANGE_IMAGES;
   console.error('Saving a Place image failed:', error);
   return SAVE_FAILED;
 }

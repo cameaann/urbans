@@ -10,7 +10,7 @@ import {
   rejectSubmission,
   type PlaceFormValues,
 } from '@/lib/place-library';
-import { CHANGES_NOT_SAVED, ONLY_ORGANIZERS_CHANGE_IMAGES, refusedChangeText, SAVE_FAILED } from '@/app/(map)/current-person';
+import { CHANGES_NOT_SAVED, ONLY_ORGANIZERS_REMOVE_IMAGES, refusedChangeText, SAVE_FAILED } from '@/app/(map)/current-person';
 import { NEEDS_CONSENT } from '@/lib/place-image';
 import { addPlaceAction, approveSubmissionAction, editPlaceAction, setPlaceAttributeAction } from '@/app/(map)/places/actions';
 import { deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
@@ -269,15 +269,29 @@ describe('an Organizer saves the edit form with the image chosen in it', () => {
 });
 
 describe('a Participant sends an image with the edit form of their pending Place', () => {
-  it('is refused, and nothing is saved', async () => {
+  it('is saved with the other changes, the image as a submission of its own', async () => {
     const { placeId, name } = await ownPendingPlace();
 
     const form = await withImage(editForm(`${name} renamed`), 'Anna', true);
+    expect(await whereSent(editPlaceAction(placeId, openedWith(name), NO_FORM_YET, form))).toBe(`/places/${placeId}`);
+
+    expect(await getPlace(signedIn, placeId)).toMatchObject({ name: `${name} renamed`, image: null });
+    expect(await listSubmissions(signedIn)).toMatchObject([
+      { kind: 'new-place', placeId },
+      { kind: 'image', placeId, imageAuthor: 'Anna' },
+    ]);
+    // Rejecting the Place deletes the waiting image and its file too.
+    await rejectSubmission(await organizerClient(), { kind: 'new-place', placeId });
+  });
+
+  it('cannot remove an image, and is told so', async () => {
+    const { placeId, name } = await ownPendingPlace();
+
+    const form = editForm(`${name} renamed`);
+    form.set('image-remove', 'yes');
     const result = await editPlaceAction(placeId, openedWith(name), NO_FORM_YET, form);
 
-    expect(result.error).toBe(ONLY_ORGANIZERS_CHANGE_IMAGES);
-    const place = await getPlace(signedIn, placeId);
-    expect(place?.name).toBe(name);
-    expect(place?.image).toBeNull();
+    expect(result.error).toBe(ONLY_ORGANIZERS_REMOVE_IMAGES);
+    expect((await getPlace(signedIn, placeId))?.name).toBe(name);
   });
 });

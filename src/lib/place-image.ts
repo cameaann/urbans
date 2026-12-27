@@ -3,16 +3,20 @@ import sharp from 'sharp';
 import { PLACE_IMAGE_MAX_SIDE, PLACE_IMAGE_MAX_UPLOAD_BYTES, TOO_LARGE } from '@/lib/image-size';
 import {
   deletePlaceImageFile,
+  newPlaceImagePath,
   NO_DATA_FOUND,
+  PENDING_PLACE_IMAGES_BUCKET,
   PLACE_IMAGES_BUCKET,
   refusedOr,
   UUID_PATTERN,
   WriteRefused,
+  type WriteOutcome,
 } from '@/lib/place-library';
 
 /**
- * Adding, replacing and removing the Place image (issue #11, ADR-0008). For now only an
- * Organizer does this, and it shows at once; the database refuses anyone else.
+ * Adding, replacing and removing the Place image (issues #11 and #12, ADR-0008). An Organizer's
+ * image shows at once; a Participant's waits for an Organizer (ADR-0009). Only an Organizer
+ * removes one.
  * Server only: it reduces the image with sharp.
  */
 
@@ -44,11 +48,17 @@ export type NewPlaceImage = {
 /**
  * Sets or replaces the image of a Place, reduced to at most PLACE_IMAGE_MAX_SIDE on its longer
  * side and stored as a JPEG without the file's metadata (a phone photo's location included).
+ * An Organizer's is applied at once, and a replaced image's file is deleted. A Participant's is
+ * submitted: the Place keeps its image until an Organizer approves the new one, and an image
+ * they already had waiting for this Place gives way to it.
  * Refused with InvalidPlaceImage without a file, the author's name or the confirmation, before
- * anything is stored; with WriteRefused for anyone but an Organizer, or for no such Place.
- * A replaced image's file is deleted.
+ * anything is stored; with WriteRefused for someone not signed in, or for no such Place.
  */
-export async function setPlaceImage(client: SupabaseClient, placeId: string, image: NewPlaceImage): Promise<void> {
+export async function setPlaceImage(
+  client: SupabaseClient,
+  placeId: string,
+  image: NewPlaceImage,
+): Promise<{ outcome: WriteOutcome }> {
   const author = image.author.normalize('NFC').trim().replace(/\s+/g, ' ');
   if (image.file.size === 0) throw new InvalidPlaceImage(NEEDS_IMAGE);
   if (author === '') throw new InvalidPlaceImage(NEEDS_AUTHOR);
@@ -57,28 +67,35 @@ export async function setPlaceImage(client: SupabaseClient, placeId: string, ima
   // The path starts with the Place's id, which the database checks; a malformed id is no Place.
   if (!UUID_PATTERN.test(placeId)) throw new WriteRefused(ADD_IMAGE);
 
+  const { data: auth } = await client.auth.getUser();
+  if (!auth.user) throw new WriteRefused(ADD_IMAGE);
+  // Asking only picks the way to go: the database lets no one but an Organizer set the image itself.
+  const { data: isOrganizer, error: roleError } = await client.rpc('is_organizer');
+  if (roleError) throw roleError;
+
   const reduced = await reducedImage(new Uint8Array(await image.file.arrayBuffer()));
-  // A new file each time, never written over: a cached copy of the old image can't show under the new one.
-  const path = `${placeId.toLowerCase()}/${crypto.randomUUID()}.jpg`;
-  const storage = client.storage.from(PLACE_IMAGES_BUCKET);
-  const { error: uploadError } = await storage.upload(path, reduced, { contentType: 'image/jpeg', upsert: false });
+  const bucket = isOrganizer ? PLACE_IMAGES_BUCKET : PENDING_PLACE_IMAGES_BUCKET;
+  // A pending file is in its uploader's folder: that is how Storage knows whose it is.
+  const path = isOrganizer ? newPlaceImagePath(placeId) : `${auth.user.id}/${newPlaceImagePath(placeId)}`;
+  const { error: uploadError } = await client.storage.from(bucket).upload(path, reduced, { contentType: 'image/jpeg', upsert: false });
   if (uploadError) {
     if (isStorageRefusal(uploadError)) throw new WriteRefused(ADD_IMAGE, { cause: uploadError });
     throw uploadError;
   }
 
-  const { data: previous, error } = await client.rpc('set_place_image', {
+  const { data: previous, error } = await client.rpc(isOrganizer ? 'set_place_image' : 'suggest_place_image', {
     place_id: placeId,
     new_path: path,
     author,
     author_consent: image.consent,
   });
   if (error) {
-    // The image was not set, so its file is of no use.
-    await deletePlaceImageFile(client, path);
+    // The image was not saved, so its file is of no use.
+    await deletePlaceImageFile(client, path, bucket);
     throw imageRefusedOr(error, ADD_IMAGE);
   }
-  if (previous) await deletePlaceImageFile(client, previous as string);
+  if (previous) await deletePlaceImageFile(client, previous as string, bucket);
+  return { outcome: isOrganizer ? 'applied' : 'submitted' };
 }
 
 /**

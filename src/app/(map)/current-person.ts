@@ -80,11 +80,12 @@ export const SAVE_FAILED = 'Not saved: something went wrong on our side. Please 
 
 /**
  * Whether to show this person the controls that add, replace or remove a Place image. For now
- * only an Organizer's, which shows at once (issue #11); the database refuses anyone else.
+ * only an Organizer's. The library already takes a Participant's image as a submission
+ * (issue #12); its controls come with the design of that form.
  */
 export function canChangePlaceImage(person: SignedInPerson | null): boolean {
   return person?.role === 'organizer';
 }
 
-/** What someone who may not change a Place image is told. */
-export const ONLY_ORGANIZERS_CHANGE_IMAGES = 'Only Organizers can add or change a Place image for now.';
+/** What someone who may not remove a Place image is told. */
+export const ONLY_ORGANIZERS_REMOVE_IMAGES = 'Only Organizers can remove a Place image.';

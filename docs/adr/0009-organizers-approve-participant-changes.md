@@ -48,6 +48,10 @@ then rename an approved Place, change its attributes or replace its image.
   edit with nothing left is gone.
 - A pending image does not replace the current image until approved. On
   approval the old file is deleted; on rejection the new file is deleted.
+- One person has **one pending image** per Place: their next image replaces the
+  one that waits. It is a submission of its own, apart from their pending edit or
+  pending Place, so an Organizer decides on the picture and the facts separately.
+  Rejecting a pending Place deletes the images waiting for it.
 - An Organizer **approves** or **rejects** each submission. Rejecting deletes
   it (a rejected Place is deleted with its image). There is no reason or
   message to the author in this version.

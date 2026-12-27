@@ -4,7 +4,7 @@ import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { changedFields } from '@/components/place-change';
-import { calendarDateText, getPlace, listSubmissions, type EditSubmission, type Submission, type SubmissionRef } from '@/lib/place-library';
+import { calendarDateText, getPlace, listSubmissions, type EditSubmission, type ImageSubmission, type Submission, type SubmissionRef } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { currentPerson, refusedChangeText } from '../current-person';
 import { approveSubmissionAction, rejectSubmissionAction, type SubmissionNotice } from '../places/actions';
@@ -34,7 +34,7 @@ export default async function SubmissionsPage({ searchParams }: Props) {
   // The Place already on the map, when approving found one: read here, by its id, so the
   // link's name comes from the database, never from the URL. getPlace refuses a malformed id.
   const [submissions, placeThere] = await Promise.all([
-    listSubmissions(client),
+    listSubmissions(client).then((all) => all.filter(isShown)),
     notice === 'already-on-map' && existing ? placeForLink(client, existing) : null,
   ]);
 
@@ -85,14 +85,21 @@ export default async function SubmissionsPage({ searchParams }: Props) {
   );
 }
 
+type ShownSubmission = Exclude<Submission, ImageSubmission>;
+
+/** Pending images (#12) are listed once their preview is designed; until then no form sends one. */
+function isShown(submission: Submission): submission is ShownSubmission {
+  return submission.kind !== 'image';
+}
+
 /** Only what names the submission goes to the browser and back with its buttons. */
-function refTo(submission: Submission): SubmissionRef {
+function refTo(submission: ShownSubmission): SubmissionRef {
   return submission.kind === 'edit'
     ? { kind: 'edit', editId: submission.editId }
     : { kind: 'new-place', placeId: submission.placeId };
 }
 
-function spokenName(submission: Submission): string {
+function spokenName(submission: ShownSubmission): string {
   return submission.kind === 'edit' ? `the change to ${submission.name}` : submission.name;
 }
 
