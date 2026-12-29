@@ -19,7 +19,7 @@ const steps: Place = {
   pastMeetups: [],
 };
 
-function renderForm(place: Place = steps, image: { canRemoveImage?: boolean; imageNeedsAddress?: boolean; waitingImage?: PlaceImage } = {}) {
+function renderForm(place: Place = steps, image: { canRemoveImage?: boolean; waitingImage?: PlaceImage } = {}) {
   render(
     <EditPlaceForm
       place={place}
@@ -128,14 +128,6 @@ describe('the image slot of the edit form', () => {
     expect(screen.getByText('by Anna')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Remove the image' })).toBeNull();
     expect(screen.queryByText(/waiting for approval/)).toBeNull();
-  });
-
-  it('takes no image from a Participant for a Place without an address, and says why', () => {
-    renderForm({ ...withImage, address: null }, { imageNeedsAddress: true });
-
-    expect(screen.getByText('An image can be added once this Place has an address.')).toBeTruthy();
-    expect(screen.getByText('by Anna')).toBeTruthy();
-    expect(screen.queryByLabelText(/Choose/)).toBeNull();
   });
 
   it('is in the form for a new Place too, first and optional, and an image chosen can be left out again', () => {

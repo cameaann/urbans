@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useActionState, useRef } from 'react';
 import { Icon } from '@/components/icons';
-import { INDOOR_OUTDOOR_FIELD, PlaceImageSlot, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
+import { INDOOR_OUTDOOR_FIELD, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
 import type { Place, PlaceAttributes, PlaceImage } from '@/lib/place-library';
 import { PointFields } from '../../../point-picker';
 import type { PlaceFormResult } from '../../actions';
@@ -28,7 +28,6 @@ export function EditPlaceForm({
   cancelHref,
   waitingImage = null,
   canRemoveImage = false,
-  imageNeedsAddress = false,
   asSuggestion = false,
 }: {
   place: Place;
@@ -38,8 +37,6 @@ export function EditPlaceForm({
   waitingImage?: PlaceImage | null;
   /** Whether the image slot lets this person remove the image: Organizers only. */
   canRemoveImage?: boolean;
-  /** Whether the image cannot be changed yet: a Participant's, for a Place that has no address. */
-  imageNeedsAddress?: boolean;
   /** Whether what is saved waits for an Organizer: a Participant's change to an approved Place. */
   asSuggestion?: boolean;
 }) {
@@ -60,22 +57,15 @@ export function EditPlaceForm({
     <form action={formAction} className="place-card place-card-form">
       <PlaceFormError result={result} />
       <div className="card-block place-intro">
-        {imageNeedsAddress ? (
-          <>
-            {place.image && <PlaceImageSlot image={place.image} placeName={place.name} />}
-            <p className="form-hint image-needs-address">An image can be added once this Place has an address.</p>
-          </>
-        ) : (
-          // A new one after each save: the form's file field is emptied, so the preview goes too.
-          <PlaceImageField
-            key={result.attempt}
-            image={waitingImage ?? place.image}
-            isWaiting={waitingImage !== null}
-            canRemove={canRemoveImage}
-            placeName={place.name}
-            typedAuthor={result.typed?.imageAuthor}
-          />
-        )}
+        {/* A new one after each save: the form's file field is emptied, so the preview goes too. */}
+        <PlaceImageField
+          key={result.attempt}
+          image={waitingImage ?? place.image}
+          isWaiting={waitingImage !== null}
+          canRemove={canRemoveImage}
+          placeName={place.name}
+          typedAuthor={result.typed?.imageAuthor}
+        />
         <label htmlFor="place-name" className="visually-hidden">
           Name
         </label>

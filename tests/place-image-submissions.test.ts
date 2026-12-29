@@ -190,17 +190,6 @@ describe('a Participant suggests a Place image', () => {
     }
   });
 
-  it('is refused for a Place without an address, and nothing is stored', async () => {
-    const { placeId } = await approvedPlace();
-    await serviceRoleClient().from('places').update({ address: null }).eq('id', placeId);
-    const { client, id } = await participant();
-
-    const refused = setPlaceImage(client, placeId, { file: await photo(), author: 'Mikko', consent: true });
-    await expect(refused).rejects.toThrow('once this Place has an address');
-
-    expect(await filesIn(PENDING_PLACE_IMAGES_BUCKET, `${id}/${placeId}`)).toEqual([]);
-  });
-
   it('is refused for a reader with no login', async () => {
     const { placeId } = await approvedPlace();
 

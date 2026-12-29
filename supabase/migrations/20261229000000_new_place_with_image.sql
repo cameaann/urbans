@@ -1,6 +1,5 @@
 -- A new Place and its image are one submission (issue #12, ADR-0009): approving the Place
--- publishes the image with it, in one step. And a Participant suggests an image only for a
--- Place that has an address.
+-- publishes the image with it, in one step.
 
 -- Approves a pending Place, with the image that waits for it if there is one. SQL cannot move
 -- files, so the app first copies the image's file to the public place-images bucket and gives
@@ -62,54 +61,3 @@ $$;
 
 revoke execute on function public.approve_place(uuid, uuid, text) from public, anon;
 grant execute on function public.approve_place(uuid, uuid, text) to authenticated;
-
--- As before, and also: a Place without an address (a seeded one nobody has edited yet) takes no
--- image from a Participant. Raises check_violation, in words the form shows.
-create or replace function public.suggest_place_image(place_id uuid, new_path text, author text, author_consent boolean)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  person constant uuid := (select auth.uid());
-  previous text;
-  address text;
-begin
-  if person is null then
-    raise exception 'Log in to add a Place image.' using errcode = 'insufficient_privilege';
-  end if;
-  if author_consent is not true then
-    raise exception 'An image needs the confirmation that its author agreed.' using errcode = 'check_violation';
-  end if;
-  if (length(trim(author)) > 0) is not true then
-    raise exception 'An image needs the name of its author.' using errcode = 'check_violation';
-  end if;
-  -- The lock keeps approve_place from passing between this check and the image saved below.
-  select p.address into address from public.places p
-    where p.id = suggest_place_image.place_id and (p.status = 'approved' or p.created_by = person)
-    for share;
-  if not found then
-    raise exception 'No Place with this id to add an image to.' using errcode = 'insufficient_privilege';
-  end if;
-  if address is null then
-    raise exception 'An image can be added once this Place has an address.' using errcode = 'check_violation';
-  end if;
-  if new_path is null
-     or new_path not like person::text || '/' || suggest_place_image.place_id::text || '/%'
-     or not exists (select 1 from storage.objects o where o.bucket_id = 'pending-place-images' and o.name = new_path) then
-    raise exception 'The image file is not one uploaded for this Place.' using errcode = 'check_violation';
-  end if;
-
-  -- Two images by one person at the same moment: the second waits, then replaces the first.
-  perform pg_advisory_xact_lock(hashtext('place-image:' || suggest_place_image.place_id || person));
-  -- Deleted and added anew, so it has a new id: an Organizer still looking at the image as it
-  -- was cannot approve one they have not seen.
-  delete from public.place_image_submissions s
-    where s.place_id = suggest_place_image.place_id and s.created_by = person
-    returning s.image_path into previous;
-  insert into public.place_image_submissions (place_id, image_path, image_author, image_consent_at, created_by)
-    values (suggest_place_image.place_id, new_path, trim(author), now(), person);
-  return previous;
-end;
-$$;

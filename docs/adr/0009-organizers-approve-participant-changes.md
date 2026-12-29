@@ -57,8 +57,6 @@ then rename an approved Place, change its attributes or replace its image.
   Place waits. Approving the Place publishes the image with it; rejecting it
   deletes both. If the author changed the image since the Organizer looked,
   approving is refused, so nobody approves an image they have not seen.
-- A Participant suggests an image only for a Place that has an address. Only
-  seeded Places lack one, until someone edits them.
 - An Organizer **approves** or **rejects** each submission. Rejecting deletes
   it (a rejected Place is deleted with its image). There is no reason or
   message to the author in this version.

@@ -36,7 +36,6 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
         cancelHref={`/places/${place.id}`}
         waitingImage={waitingImage}
         canRemoveImage={canRemovePlaceImage(person)}
-        imageNeedsAddress={asSuggestion && place.address === null}
         asSuggestion={asSuggestion}
       />
     </main>
