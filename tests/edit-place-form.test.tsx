@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditPlaceForm } from '@/app/(map)/places/[id]/edit/edit-place-form';
+import { PlaceForm } from '@/app/(map)/places/place-form';
 import type { Place, PlaceImage } from '@/lib/place-library';
 
 afterEach(cleanup);
@@ -18,7 +19,7 @@ const steps: Place = {
   pastMeetups: [],
 };
 
-function renderForm(place: Place = steps, image: { canRemoveImage?: boolean; waitingImage?: PlaceImage } = {}) {
+function renderForm(place: Place = steps, image: { canRemoveImage?: boolean; imageNeedsAddress?: boolean; waitingImage?: PlaceImage } = {}) {
   render(
     <EditPlaceForm
       place={place}
@@ -127,6 +128,29 @@ describe('the image slot of the edit form', () => {
     expect(screen.getByText('by Anna')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Remove the image' })).toBeNull();
     expect(screen.queryByText(/waiting for approval/)).toBeNull();
+  });
+
+  it('takes no image from a Participant for a Place without an address, and says why', () => {
+    renderForm({ ...withImage, address: null }, { imageNeedsAddress: true });
+
+    expect(screen.getByText('An image can be added once this Place has an address.')).toBeTruthy();
+    expect(screen.getByText('by Anna')).toBeTruthy();
+    expect(screen.queryByLabelText(/Choose/)).toBeNull();
+  });
+
+  it('is in the form for a new Place too, first and optional, and an image chosen can be left out again', () => {
+    const { container } = render(<PlaceForm action={async () => ({ error: null })} initial={{ point: null }} />);
+
+    expect(container.querySelector('input')?.name).toBe('image');
+    expect(screen.getByText('Optional. A photo or a sketch of the Place')).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Author' })).toBeNull();
+
+    const file = new File(['x'], 'sketch.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText('Choose an image'), { target: { files: [file] } });
+    expect((screen.getByRole('textbox', { name: 'Author' }) as HTMLInputElement).required).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Do not use this image' }));
+    expect(screen.queryByRole('textbox', { name: 'Author' })).toBeNull();
   });
 
   it('shows a Participant their own waiting image, marked, until they choose another', () => {

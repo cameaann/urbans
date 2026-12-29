@@ -5,9 +5,9 @@ import { PlaceCard } from '@/components/place-card';
 import { changedFields, type ChangedField } from '@/components/place-change';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SignedInPerson } from '@/lib/people';
-import { formValuesOf, getPlace, pendingEditBy, pendingImageBy, type Place, type PlaceImage } from '@/lib/place-library';
+import { formValuesOf, getPlace, imageOfPendingPlace, pendingEditBy, pendingImageBy, type Place, type PlaceImage } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
-import { canEditPlace, currentPerson, editsAsSuggestion, NOT_SAVED_NOTICE, refusedChangeText } from '../../current-person';
+import { canEditPlace, currentPerson, editsAsSuggestion, IMAGE_NOT_SAVED_NOTICE, NOT_SAVED_NOTICE, refusedChangeText } from '../../current-person';
 import { setPlaceAttributeAction } from '../actions';
 
 type Props = {
@@ -28,9 +28,10 @@ export default async function PlacePage({ params, searchParams }: Props) {
     notFound();
   }
   const canEdit = canEditPlace(person);
-  const [suggestedFields, suggestedImage] = await Promise.all([
+  const [suggestedFields, suggestedImage, imageWithPlace] = await Promise.all([
     ownSuggestedFields(client, person, place),
     ownSuggestedImage(client, person, place),
+    imageSentWith(client, place),
   ]);
 
   return (
@@ -41,8 +42,13 @@ export default async function PlacePage({ params, searchParams }: Props) {
           {refusedChangeText(place)}
         </p>
       )}
+      {notice === IMAGE_NOT_SAVED_NOTICE && !imageWithPlace && !place.image && (
+        <p className="card-block panel-note form-error" role="alert">
+          The Place was added, but its image was not saved. Edit the Place to add the image again.
+        </p>
+      )}
       <PlaceCard
-        place={place}
+        place={{ ...place, image: imageWithPlace ?? place.image }}
         today={new Date()}
         suggestedFields={suggestedFields}
         suggestedImage={suggestedImage}
@@ -83,11 +89,22 @@ async function ownSuggestedImage(
   person: SignedInPerson | null,
   place: Place,
 ): Promise<PlaceImage | null> {
-  if (person?.role !== 'participant') return null;
+  if (!person || !editsAsSuggestion(person, place)) return null;
   try {
     return await pendingImageBy(client, person.id, place.id);
   } catch (error) {
     console.error('Could not read the image waiting for approval:', error);
+    return null;
+  }
+}
+
+/** The image sent with a Place that waits: a part of it, so its author and Organizers see it on the card. */
+async function imageSentWith(client: SupabaseClient, place: Place): Promise<PlaceImage | null> {
+  if (place.status !== 'pending') return null;
+  try {
+    return await imageOfPendingPlace(client, place.id);
+  } catch (error) {
+    console.error('Could not read the image sent with the Place:', error);
     return null;
   }
 }

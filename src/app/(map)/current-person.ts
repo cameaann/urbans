@@ -75,6 +75,9 @@ export function refusedChangeText(now: object | null): string {
  */
 export const NOT_SAVED_NOTICE = 'not-saved';
 
+/** The same, after a new Place was added but storing the image sent with it failed. */
+export const IMAGE_NOT_SAVED_NOTICE = 'image-not-saved';
+
 /** What a Place form says when saving failed for a reason the person cannot do anything about. */
 export const SAVE_FAILED = 'Not saved: something went wrong on our side. Please try again.';
 

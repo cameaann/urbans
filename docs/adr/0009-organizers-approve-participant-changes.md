@@ -49,9 +49,16 @@ then rename an approved Place, change its attributes or replace its image.
 - A pending image does not replace the current image until approved. On
   approval the old file is deleted; on rejection the new file is deleted.
 - One person has **one pending image** per Place: their next image replaces the
-  one that waits. It is a submission of its own, apart from their pending edit or
-  pending Place, so an Organizer decides on the picture and the facts separately.
-  Rejecting a pending Place deletes the images waiting for it.
+  one that waits. For an approved Place it is a submission of its own, apart from
+  their pending edit, so an Organizer decides on the picture and the facts
+  separately.
+- **A new Place and its image are one submission.** The image is optional and is
+  chosen in the form that adds the Place, or added later by the author while the
+  Place waits. Approving the Place publishes the image with it; rejecting it
+  deletes both. If the author changed the image since the Organizer looked,
+  approving is refused, so nobody approves an image they have not seen.
+- A Participant suggests an image only for a Place that has an address. Only
+  seeded Places lack one, until someone edits them.
 - An Organizer **approves** or **rejects** each submission. Rejecting deletes
   it (a rejected Place is deleted with its image). There is no reason or
   message to the author in this version.

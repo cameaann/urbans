@@ -65,6 +65,7 @@ describe('a Participant adds a Place', () => {
       placeId,
       name,
       address: TEST_ADDRESS,
+      image: null,
       submittedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
   });

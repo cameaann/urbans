@@ -268,8 +268,49 @@ describe('an Organizer saves the edit form with the image chosen in it', () => {
   });
 });
 
+describe('a Participant adds a Place with an image', () => {
+  function newPlaceForm(name: string): FormData {
+    const form = new FormData();
+    for (const [field, value] of Object.entries({ name, address: ADDRESS, latitude: '60.19', longitude: '24.96' })) form.set(field, value);
+    return form;
+  }
+
+  it('sends both as one submission, which an Organizer approves at once', async () => {
+    signedIn = await participantClient();
+    const name = `Test: action ${crypto.randomUUID()}`;
+
+    const sent = await whereSent(addPlaceAction(NO_FORM_YET, await withImage(newPlaceForm(name), 'Anna', true)));
+
+    const submissions = await listSubmissions(signedIn);
+    expect(submissions).toMatchObject([{ kind: 'new-place', name, image: { imageAuthor: 'Anna', current: null } }]);
+    const [submission] = submissions;
+    created.push(submission.placeId);
+    expect(sent).toBe(`/places/${submission.placeId}`);
+
+    signedIn = await organizerClient();
+    // The list as it was before the image: the Place still waits, so they are told to look again.
+    const unseen = approveSubmissionAction({ kind: 'new-place', placeId: submission.placeId });
+    expect(await whereSent(unseen)).toBe('/submissions?notice=edit-changed');
+    if (submission.kind !== 'new-place') throw new Error('The submission is not a new Place.');
+    const seen = approveSubmissionAction({ kind: 'new-place', placeId: submission.placeId, imageId: submission.image!.imageId });
+    expect(await whereSent(seen)).toBe('/submissions');
+    expect(await getPlace(signedIn, submission.placeId)).toMatchObject({ status: 'approved', image: { author: 'Anna' } });
+  });
+
+  it('adds nothing without the confirmation, and keeps what was typed', async () => {
+    signedIn = await participantClient();
+    const name = `Test: action ${crypto.randomUUID()}`;
+
+    const result = await addPlaceAction(NO_FORM_YET, await withImage(newPlaceForm(name), 'Anna', false));
+
+    expect(result.error).toBe(NEEDS_CONSENT);
+    expect(result.typed).toMatchObject({ name, imageAuthor: 'Anna' });
+    expect(await listSubmissions(signedIn)).toEqual([]);
+  });
+});
+
 describe('a Participant sends an image with the edit form of their pending Place', () => {
-  it('is saved with the other changes, the image as a submission of its own', async () => {
+  it('is saved with the other changes, the image as part of the same submission', async () => {
     const { placeId, name } = await ownPendingPlace();
 
     const form = await withImage(editForm(`${name} renamed`), 'Anna', true);
@@ -277,8 +318,7 @@ describe('a Participant sends an image with the edit form of their pending Place
 
     expect(await getPlace(signedIn, placeId)).toMatchObject({ name: `${name} renamed`, image: null });
     expect(await listSubmissions(signedIn)).toMatchObject([
-      { kind: 'new-place', placeId },
-      { kind: 'image', placeId, imageAuthor: 'Anna' },
+      { kind: 'new-place', placeId, image: { imageAuthor: 'Anna' } },
     ]);
     // Rejecting the Place deletes the waiting image and its file too.
     await rejectSubmission(await organizerClient(), { kind: 'new-place', placeId });

@@ -4,6 +4,7 @@ import { Icon } from '@/components/icons';
 import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { SUGGESTED_TEXT } from '@/components/place-card';
 import { changedFields } from '@/components/place-change';
 import {
   calendarDateText,
@@ -11,9 +12,9 @@ import {
   listSubmissions,
   pendingImageUrls,
   type EditSubmission,
-  type ImageSubmission,
   type Submission,
   type SubmissionRef,
+  type WaitingImage,
 } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { currentPerson, refusedChangeText } from '../current-person';
@@ -31,8 +32,8 @@ type Props = { searchParams: Promise<{ notice?: string; existing?: string }> };
 
 /**
  * Submissions waiting for approval (ADR-0009). An Organizer sees all of them and approves or
- * rejects each one; a Participant sees their own, waiting. New Places, changes to approved
- * ones, and images.
+ * rejects each one; a Participant sees their own, waiting. New Places, each with the image sent
+ * with it, changes to approved ones, and images.
  */
 export default async function SubmissionsPage({ searchParams }: Props) {
   const { notice, existing } = await searchParams;
@@ -64,7 +65,8 @@ export default async function SubmissionsPage({ searchParams }: Props) {
       ) : (
         <ol className="submissions">
           {submissions.map((submission) => {
-            const previewUrl = submission.kind === 'image' ? imageUrls.get(submission.imagePath) : undefined;
+            const image = imageOf(submission);
+            const previewUrl = image ? imageUrls.get(image.imagePath) : undefined;
             return (
               <li key={keyOf(submission)}>
                 {/* The whole head opens the Place; only its name is the link's text. */}
@@ -76,8 +78,8 @@ export default async function SubmissionsPage({ searchParams }: Props) {
                     {KIND_TEXT[submission.kind]} · {calendarDateText(submission.submittedOn)}
                   </p>
                 </div>
-                {submission.kind === 'edit' && <WhatWouldChange submission={submission} />}
-                {submission.kind === 'image' && <SuggestedImage submission={submission} url={previewUrl} />}
+                {submission.kind === 'edit' && <WhatWouldChange submission={submission} own={!isOrganizer} />}
+                {image && <SuggestedImage name={submission.name} image={image} url={previewUrl} />}
                 {isOrganizer ? (
                   <div className="submission-actions">
                     <form action={rejectSubmissionAction.bind(null, refTo(submission))}>
@@ -86,7 +88,7 @@ export default async function SubmissionsPage({ searchParams }: Props) {
                       </button>
                     </form>
                     {/* An image nobody can see here is not approved unseen. */}
-                    {(submission.kind !== 'image' || previewUrl) && (
+                    {(!image || previewUrl) && (
                       <form action={approveSubmissionAction.bind(null, refTo(submission))}>
                         <button type="submit" className="small-button" aria-label={`Approve ${spokenName(submission)}`}>
                           Approve
@@ -95,7 +97,8 @@ export default async function SubmissionsPage({ searchParams }: Props) {
                     )}
                   </div>
                 ) : (
-                  <p className="waiting-mark">Waiting for approval</p>
+                  // A change says so itself, field by field.
+                  submission.kind !== 'edit' && <p className="waiting-mark">Waiting for approval</p>
                 )}
               </li>
             );
@@ -107,6 +110,12 @@ export default async function SubmissionsPage({ searchParams }: Props) {
 }
 
 const KIND_TEXT: Record<Submission['kind'], string> = { 'new-place': 'New Place', edit: 'Change', image: 'Image' };
+
+/** The image a submission carries: an image of its own, or the one sent with a new Place. */
+function imageOf(submission: Submission): WaitingImage | null {
+  if (submission.kind === 'image') return submission;
+  return submission.kind === 'new-place' ? submission.image : null;
+}
 
 function keyOf(submission: Submission): string {
   return submission.kind === 'edit' ? submission.editId : submission.kind === 'image' ? submission.imageId : submission.placeId;
@@ -120,7 +129,7 @@ function refTo(submission: Submission): SubmissionRef {
     case 'image':
       return { kind: 'image', imageId: submission.imageId };
     case 'new-place':
-      return { kind: 'new-place', placeId: submission.placeId };
+      return { kind: 'new-place', placeId: submission.placeId, imageId: submission.image?.imageId };
   }
 }
 
@@ -132,7 +141,7 @@ function spokenName(submission: Submission): string {
 
 /** Addresses of the images in the list. If they cannot be read, the list still shows, without the images. */
 async function previewUrls(client: SupabaseClient, submissions: Submission[]): Promise<Map<string, string>> {
-  const paths = submissions.flatMap((submission) => (submission.kind === 'image' ? [submission.imagePath] : []));
+  const paths = submissions.flatMap((submission) => imageOf(submission)?.imagePath ?? []);
   try {
     return await pendingImageUrls(client, paths);
   } catch (error) {
@@ -142,8 +151,8 @@ async function previewUrls(client: SupabaseClient, submissions: Submission[]): P
 }
 
 /** The suggested image, large, and under it, small, the one it would replace. */
-function SuggestedImage({ submission, url }: { submission: ImageSubmission; url: string | undefined }) {
-  const { name, imageAuthor, current } = submission;
+function SuggestedImage({ name, image, url }: { name: string; image: WaitingImage; url: string | undefined }) {
+  const { imageAuthor, current } = image;
   return (
     <>
       {url ? (
@@ -164,8 +173,11 @@ function SuggestedImage({ submission, url }: { submission: ImageSubmission; url:
   );
 }
 
-/** Each field a pending edit would change, with its value now and the one suggested. */
-function WhatWouldChange({ submission }: { submission: EditSubmission }) {
+/**
+ * Each field a pending edit would change, with its value now and the one suggested. To its
+ * author (`own`) it says that the new value is the one they suggested.
+ */
+function WhatWouldChange({ submission, own }: { submission: EditSubmission; own: boolean }) {
   const fields = changedFields(submission.current, submission.change);
   if (fields.length === 0) {
     return <p className="submission-changes">Nothing would change: the Place already has these values.</p>;
@@ -180,18 +192,20 @@ function WhatWouldChange({ submission }: { submission: EditSubmission }) {
               <Icon name="pin" size={15} />
               <span>
                 {label} {to}
+                {own && ', waiting for approval'}
               </span>
             </a>
           ) : (
             <>
-              <span className="changed-field">{label}:</span>{' '}
-              {from !== null && (
+              <span className="changed-field">{own ? `${SUGGESTED_TEXT[field] ?? `${label}, new value`} you suggested` : label}:</span>{' '}
+              {!own && from !== null && (
                 <>
                   <span className="changed-from">{from}</span> <span aria-hidden="true">→</span>
                   <span className="visually-hidden">to</span>{' '}
                 </>
               )}
-              <span>{to}</span>
+              {own ? <strong>{to}</strong> : <span>{to}</span>}
+              {own && ', waiting for approval'}
             </>
           )}
         </li>

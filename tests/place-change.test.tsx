@@ -59,10 +59,22 @@ describe('the card, for the author of a pending edit', () => {
     const [, seating, toilet] = within(screen.getByRole('list', { name: 'Place attributes' })).getAllByRole('listitem');
 
     expect(seating.textContent).toContain('not known yet');
-    expect(seating.textContent).toContain('Your suggestion: Yes, waiting for approval');
+    expect(seating.textContent).toContain('New value you suggested: Yes, waiting for approval');
     expect(within(seating).queryByRole('button')).toBeNull();
-    expect(toilet.textContent).not.toContain('Your suggestion');
+    expect(toilet.textContent).not.toContain('you suggested');
     expect(within(toilet).getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('says which field a suggestion is for, so an address is not taken for an image', () => {
+    const { container } = render(
+      <PlaceCard
+        place={quay}
+        today={new Date('2026-07-15T12:00:00Z')}
+        suggestedFields={changedFields(formValuesOf(quay), { address: 'Suomenlinna 1, 00190 Helsinki' })}
+      />,
+    );
+
+    expect(container.textContent).toContain('New address you suggested: Suomenlinna 1, 00190 Helsinki, waiting for approval');
   });
 });
 

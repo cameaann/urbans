@@ -3,16 +3,15 @@
 import Link from 'next/link';
 import { useActionState, useRef } from 'react';
 import { Icon } from '@/components/icons';
-import { INDOOR_OUTDOOR_FIELD, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
-import { PLACE_IMAGE_MAX_UPLOAD_BYTES, TOO_LARGE } from '@/lib/image-size';
+import { INDOOR_OUTDOOR_FIELD, PlaceImageSlot, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
 import type { Place, PlaceAttributes, PlaceImage } from '@/lib/place-library';
-import { reducedInBrowser } from '@/lib/reduce-image-in-browser';
 import { PointFields } from '../../../point-picker';
 import type { PlaceFormResult } from '../../actions';
 import { addressHint, useLinkedAddress } from '../../linked-address';
 import { PlaceFormError } from '../../place-form';
+import { PlaceImageField } from '../../place-image-field';
+import { reduceFormImage } from '../../reduce-form-image';
 import { typedFromForm } from '../../typed-form';
-import { PlaceImageField } from './place-image-field';
 
 /** The form's state: the action's result, and how many times it was sent. */
 type EditFormState = PlaceFormResult & { attempt: number };
@@ -29,6 +28,7 @@ export function EditPlaceForm({
   cancelHref,
   waitingImage = null,
   canRemoveImage = false,
+  imageNeedsAddress = false,
   asSuggestion = false,
 }: {
   place: Place;
@@ -38,21 +38,15 @@ export function EditPlaceForm({
   waitingImage?: PlaceImage | null;
   /** Whether the image slot lets this person remove the image: Organizers only. */
   canRemoveImage?: boolean;
+  /** Whether the image cannot be changed yet: a Participant's, for a Place that has no address. */
+  imageNeedsAddress?: boolean;
   /** Whether what is saved waits for an Organizer: a Participant's change to an approved Place. */
   asSuggestion?: boolean;
 }) {
   const [result, formAction, pending] = useActionState(async (previous: EditFormState, formData: FormData) => {
     const attempt = previous.attempt + 1;
-    const file = formData.get('image');
-    if (file instanceof File && file.size > 0) {
-      const reduced = await reducedInBrowser(file);
-      // A request over Vercel's limit would be cut off before the server could say why.
-      if (reduced.size > PLACE_IMAGE_MAX_UPLOAD_BYTES) return { error: TOO_LARGE, typed: typedFromForm(formData), attempt };
-      formData.set('image', reduced);
-    } else {
-      // No file chosen: the browser would still send an empty one.
-      formData.delete('image');
-    }
+    const refused = await reduceFormImage(formData);
+    if (refused) return { error: refused, typed: typedFromForm(formData), attempt };
     return { ...(await action(previous, formData)), attempt };
   }, { error: null, attempt: 0 });
   // React empties a form's uncontrolled fields after each action, a failed one too; what
@@ -66,15 +60,22 @@ export function EditPlaceForm({
     <form action={formAction} className="place-card place-card-form">
       <PlaceFormError result={result} />
       <div className="card-block place-intro">
-        {/* A new one after each save: the form's file field is emptied, so the preview goes too. */}
-        <PlaceImageField
-          key={result.attempt}
-          image={waitingImage ?? place.image}
-          isWaiting={waitingImage !== null}
-          canRemove={canRemoveImage}
-          placeName={place.name}
-          typedAuthor={result.typed?.imageAuthor}
-        />
+        {imageNeedsAddress ? (
+          <>
+            {place.image && <PlaceImageSlot image={place.image} placeName={place.name} />}
+            <p className="form-hint image-needs-address">An image can be added once this Place has an address.</p>
+          </>
+        ) : (
+          // A new one after each save: the form's file field is emptied, so the preview goes too.
+          <PlaceImageField
+            key={result.attempt}
+            image={waitingImage ?? place.image}
+            isWaiting={waitingImage !== null}
+            canRemove={canRemoveImage}
+            placeName={place.name}
+            typedAuthor={result.typed?.imageAuthor}
+          />
+        )}
         <label htmlFor="place-name" className="visually-hidden">
           Name
         </label>

@@ -61,13 +61,20 @@ function kindAndSeasonText({ indoorOutdoor }: PlaceAttributes): string {
   return 'Indoor or outdoor not known yet';
 }
 
-/** What this person suggested for one field, which only they see here until an Organizer approves it. */
+/** What a suggestion is for, so nobody takes it for another one. An attribute's name is right beside its note. */
+export const SUGGESTED_TEXT: Partial<Record<ChangedField['field'], string>> = {
+  name: 'New name',
+  address: 'New address',
+  description: 'New description',
+  point: 'New point on the map',
+};
+
+/** What this person suggested for one field, which only they see until an Organizer approves it. */
 function SuggestionNote({ suggested }: { suggested: ChangedField | undefined }) {
   if (!suggested) return null;
   return (
     <p className="suggestion-note">
-      Your suggestion: {suggested.field === 'point' && 'the point on the map '}
-      <strong>{suggested.to}</strong>, waiting for approval
+      {SUGGESTED_TEXT[suggested.field] ?? 'New value'} you suggested: <strong>{suggested.to}</strong>, waiting for approval
     </p>
   );
 }
@@ -260,7 +267,7 @@ function SuggestedImageNote({ image }: { image: PlaceImage }) {
     <div className="suggestion-note suggested-image">
       <img src={image.url} alt="" />
       <p>
-        Your suggestion: this image <strong>by {image.author}</strong>, waiting for approval
+        New image you suggested, <strong>by {image.author}</strong>, waiting for approval
       </p>
     </div>
   );

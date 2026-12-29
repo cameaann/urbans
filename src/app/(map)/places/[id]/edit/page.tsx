@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { PanelClose } from '@/components/panel-close';
 import { loginPath } from '@/lib/login';
-import { formValuesOf, getPlace, pendingEditBy, pendingImageBy, withChange } from '@/lib/place-library';
+import { formValuesOf, getPlace, imageOfPendingPlace, pendingEditBy, pendingImageBy, withChange } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
 import { canRemovePlaceImage, currentPerson, editsAsSuggestion } from '../../../current-person';
 import { editPlaceAction } from '../../actions';
@@ -17,12 +17,13 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
   if (!place) notFound();
   const asSuggestion = editsAsSuggestion(person, place);
   // A Participant goes on from what they already suggested, not from the values now.
-  const [waiting, waitingImage] = await Promise.all([
+  const [waiting, waitingImage, imageWithPlace] = await Promise.all([
     asSuggestion ? pendingEditBy(client, person.id, place.id) : null,
-    // For their own pending Place too: an image waits apart from the Place it is for.
-    person.role === 'participant' ? pendingImageBy(client, person.id, place.id) : null,
+    asSuggestion ? pendingImageBy(client, person.id, place.id) : null,
+    // The image sent with a Place that waits is part of it, so it shows as the Place's own.
+    place.status === 'pending' ? imageOfPendingPlace(client, place.id) : null,
   ]);
-  const shown = waiting ? withChange(place, waiting) : place;
+  const shown = { ...(waiting ? withChange(place, waiting) : place), image: imageWithPlace ?? place.image };
 
   return (
     <main className="panel">
@@ -35,6 +36,7 @@ export default async function EditPlacePage({ params }: { params: Promise<{ id: 
         cancelHref={`/places/${place.id}`}
         waitingImage={waitingImage}
         canRemoveImage={canRemovePlaceImage(person)}
+        imageNeedsAddress={asSuggestion && place.address === null}
         asSuggestion={asSuggestion}
       />
     </main>

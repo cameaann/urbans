@@ -456,6 +456,8 @@ export type NewPlaceSubmission = {
   placeId: string;
   name: string;
   address: string | null;
+  /** The image sent with it, approved or rejected together with the Place; null if there is none. */
+  image: WaitingImage | null;
   /** The day it was submitted, in Helsinki. */
   submittedOn: CalendarDate;
 };
@@ -476,19 +478,23 @@ export type EditSubmission = {
   submittedOn: CalendarDate;
 };
 
-/** An image a Participant would add to a Place, or put in place of the one there: a pending image. */
-export type ImageSubmission = {
-  kind: 'image';
+/** An image that waits for an Organizer. */
+export type WaitingImage = {
   /** A new one each time its author sends another image, so nobody approves an image they have not seen. */
   imageId: string;
-  placeId: string;
-  name: string;
-  address: string | null;
   /** The file in the private bucket; pendingImageUrls gives an address to show it by. */
   imagePath: string;
   imageAuthor: string;
   /** The image it would replace, or null if the Place has none. */
   current: PlaceImage | null;
+};
+
+/** An image a Participant would add to an approved Place, or put in place of the one there: a pending image. */
+export type ImageSubmission = WaitingImage & {
+  kind: 'image';
+  placeId: string;
+  name: string;
+  address: string | null;
   /** The day it was submitted, in Helsinki. */
   submittedOn: CalendarDate;
 };
@@ -498,7 +504,10 @@ export type Submission = NewPlaceSubmission | EditSubmission | ImageSubmission;
 
 /** Which submission to approve or reject. */
 export type SubmissionRef =
-  | Pick<NewPlaceSubmission, 'kind' | 'placeId'>
+  | (Pick<NewPlaceSubmission, 'kind' | 'placeId'> & {
+      /** The image seen with the Place, if there was one: approving is refused if another waits by now. */
+      imageId?: string;
+    })
   | Pick<EditSubmission, 'kind' | 'editId'>
   | Pick<ImageSubmission, 'kind' | 'imageId'>;
 
@@ -534,8 +543,28 @@ export async function pendingImageBy(client: SupabaseClient, personId: string, p
 }
 
 /**
+ * The image that waits together with a pending Place, for its author and Organizers, or null if
+ * none: once the Place is approved, this is its image.
+ */
+export async function imageOfPendingPlace(client: SupabaseClient, placeId: string): Promise<PlaceImage | null> {
+  if (!UUID_PATTERN.test(placeId)) return null;
+  // Only a Place's author can send an image for it while it waits, so there is at most one.
+  const { data, error } = await client
+    .from('place_image_submissions')
+    .select('image_path, image_author')
+    .eq('place_id', placeId)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const url = (await pendingImageUrls(client, [data.image_path])).get(data.image_path);
+  return url ? { url, author: data.image_author } : null;
+}
+
+/**
  * The submissions waiting for approval, oldest first: all of them for an Organizer, one's own
  * for a Participant, none for a reader with no login. Row-level security decides which.
+ * An image sent for a Place that waits itself is part of that Place's submission.
  */
 export async function listSubmissions(client: SupabaseClient): Promise<Submission[]> {
   const [places, edits, images] = await Promise.all([
@@ -569,9 +598,18 @@ export async function listSubmissions(client: SupabaseClient): Promise<Submissio
         .overrideTypes<PlaceImageSubmissionRow[], { merge: false }>(),
     ),
   ]);
+  const waitingImage = ({ id, image_path, image_author, places: place }: PlaceImageSubmissionRow): WaitingImage => ({
+    imageId: id,
+    imagePath: image_path,
+    imageAuthor: image_author,
+    current: imageFromColumns(client, place),
+  });
+  const pendingPlaceIds = new Set(places.map((place) => place.id));
+  const imageOf = new Map(images.map((image) => [image.places.id, image]));
   const waiting: { since: Date; submission: Submission }[] = [
     ...places.map((place) => {
       const since = new Date(place.created_at);
+      const image = imageOf.get(place.id);
       return {
         since,
         submission: {
@@ -579,6 +617,7 @@ export async function listSubmissions(client: SupabaseClient): Promise<Submissio
           placeId: place.id,
           name: place.name,
           address: place.address,
+          image: image ? waitingImage(image) : null,
           submittedOn: helsinkiCalendarDate(since),
         },
       };
@@ -606,19 +645,17 @@ export async function listSubmissions(client: SupabaseClient): Promise<Submissio
         },
       };
     }),
-    ...images.map(({ id, image_path, image_author, created_at, places: place }) => {
-      const since = new Date(created_at);
+    ...images.filter((image) => !pendingPlaceIds.has(image.places.id)).map((image) => {
+      const { places: place } = image;
+      const since = new Date(image.created_at);
       return {
         since,
         submission: {
           kind: 'image' as const,
-          imageId: id,
+          ...waitingImage(image),
           placeId: place.id,
           name: place.name,
           address: place.address,
-          imagePath: image_path,
-          imageAuthor: image_author,
-          current: imageFromColumns(client, place),
           submittedOn: helsinkiCalendarDate(since),
         },
       };
@@ -701,11 +738,12 @@ async function decideSubmission(client: SupabaseClient, decision: Decision, subm
       );
       return;
     case 'new-place': {
+      if (decision === 'approve') return approvePlace(client, id, submission.imageId);
       // Images waiting for the Place are deleted with it, so their files are looked up before.
-      const waiting = decision === 'reject' ? await pendingImagePathsOf(client, id) : [];
+      const waiting = await pendingImagePathsOf(client, id);
       const image = await decide(client, decision, 'place', { place_id: id });
       // reject_place returns the image of the Place it deleted, if it had one: its file goes too.
-      if (decision === 'reject' && image) await deletePlaceImageFile(client, image);
+      if (image) await deletePlaceImageFile(client, image);
       for (const path of waiting) await deletePlaceImageFile(client, path, PENDING_PLACE_IMAGES_BUCKET);
     }
   }
@@ -734,7 +772,11 @@ async function pendingImagePathsOf(client: SupabaseClient, placeId: string): Pro
  * The file goes from the private bucket to the public one before the database swaps the image,
  * so the Place never names a file that is not there. If the swap is refused, the copy goes.
  */
-async function approveImage(client: SupabaseClient, imageId: string): Promise<void> {
+async function publishImage(
+  client: SupabaseClient,
+  imageId: string,
+  approve: (publicPath: string) => Promise<string | null>,
+): Promise<void> {
   // Before anything is copied: a Participant can read their own pending image, but not approve it.
   const { data: isOrganizer, error: roleError } = await client.rpc('is_organizer');
   if (roleError) throw roleError;
@@ -753,7 +795,7 @@ async function approveImage(client: SupabaseClient, imageId: string): Promise<vo
   if (copyError) throw copyError;
   let replaced: string | null;
   try {
-    replaced = await decide(client, 'approve', 'place_image', { submission_id: imageId, public_path: publicPath });
+    replaced = await approve(publicPath);
   } catch (refused) {
     await deletePlaceImageFile(client, publicPath);
     throw refused;
@@ -762,8 +804,26 @@ async function approveImage(client: SupabaseClient, imageId: string): Promise<vo
   await deletePlaceImageFile(client, waiting.image_path, PENDING_PLACE_IMAGES_BUCKET);
 }
 
+async function approveImage(client: SupabaseClient, imageId: string): Promise<void> {
+  await publishImage(client, imageId, (publicPath) =>
+    decide(client, 'approve', 'place_image', { submission_id: imageId, public_path: publicPath }),
+  );
+}
+
+/** The Place becomes public together with the image sent with it, if there is one. */
+async function approvePlace(client: SupabaseClient, placeId: string, imageId: string | undefined): Promise<void> {
+  if (imageId === undefined) {
+    await decide(client, 'approve', 'place', { place_id: placeId });
+    return;
+  }
+  if (!UUID_PATTERN.test(imageId)) throw new SubmissionGone();
+  await publishImage(client, imageId, (publicPath) =>
+    decide(client, 'approve', 'place', { place_id: placeId, image_id: imageId, public_path: publicPath }),
+  );
+}
+
 /**
- * Approves a submission: a pending Place becomes public, a pending edit's fields are written
+ * Approves a submission: a pending Place becomes public with the image sent with it, a pending edit's fields are written
  * over the Place's current values, its other fields left as they are, or a pending image takes
  * the place of the current one, whose file is deleted. Organizers only
  * (WriteRefused for anyone else); any Organizer may approve any submission. One that would make

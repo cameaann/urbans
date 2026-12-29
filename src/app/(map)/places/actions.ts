@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { attributeChangeFromForm, attributesFromForm } from '@/components/place-card';
-import { InvalidPlaceImage, removePlaceImage, setPlaceImage, type NewPlaceImage } from '@/lib/place-image';
+import { addPlaceWithImage, InvalidPlaceImage, removePlaceImage, setPlaceImage, type NewPlaceImage } from '@/lib/place-image';
 import {
   addPlace,
   approveSubmission,
@@ -23,6 +23,7 @@ import {
 } from '@/lib/place-library';
 import {
   CHANGES_NOT_SAVED,
+  IMAGE_NOT_SAVED_NOTICE,
   NOT_SAVED_NOTICE,
   ONLY_ORGANIZERS_REMOVE_IMAGES,
   refusedChangeText,
@@ -56,7 +57,7 @@ export type PlaceFormResult = {
  */
 function formError(error: unknown, formData: FormData): PlaceFormResult {
   const typed = typedFromForm(formData);
-  if (error instanceof InvalidPlace) return { error: error.message, typed };
+  if (error instanceof InvalidPlace || error instanceof InvalidPlaceImage) return { error: error.message, typed };
   if (error instanceof DuplicatePlace) return { error: error.message, typed, existing: error.existing };
   if (error instanceof WriteRefused) return { error: CHANGES_NOT_SAVED, typed };
   console.error('Saving a Place failed:', error);
@@ -73,22 +74,27 @@ function coordinate(formData: FormData, name: string): number {
   return value === '' ? NaN : Number(value);
 }
 
+/** Adds a Place, with the image chosen in the form if there is one: then both wait for approval as one submission. */
 export async function addPlaceAction(_previous: PlaceFormResult, formData: FormData): Promise<PlaceFormResult> {
   const client = await signedInClient('/places/new');
+  const place = {
+    name: text(formData, 'name'),
+    address: text(formData, 'address'),
+    latitude: coordinate(formData, 'latitude'),
+    longitude: coordinate(formData, 'longitude'),
+  };
+  const image = newImageFromForm(formData);
   let placeId: string;
+  let imageSaved = true;
   try {
-    ({ placeId } = await addPlace(client, {
-      name: text(formData, 'name'),
-      address: text(formData, 'address'),
-      latitude: coordinate(formData, 'latitude'),
-      longitude: coordinate(formData, 'longitude'),
-    }));
+    if (image) ({ placeId, imageSaved } = await addPlaceWithImage(client, place, image));
+    else ({ placeId } = await addPlace(client, place));
   } catch (error) {
     return formError(error, formData);
   }
   // The layout lists Places for the map; it is kept across navigations unless told it changed.
   revalidatePath('/', 'layout');
-  redirect(`/places/${placeId}`);
+  redirect(`/places/${placeId}${imageSaved ? '' : `?notice=${IMAGE_NOT_SAVED_NOTICE}`}`);
 }
 
 /**
@@ -147,16 +153,19 @@ export async function editPlaceAction(
  * or "remove" for the image there now.
  */
 function imageChangeFromForm(formData: FormData): NewPlaceImage | 'remove' | null {
+  return newImageFromForm(formData) ?? (formData.get('image-remove') === 'yes' ? 'remove' : null);
+}
+
+/** The image chosen in a Place form, with its author and confirmation, or null if none was. */
+function newImageFromForm(formData: FormData): NewPlaceImage | null {
   const file = formData.get('image');
-  if (file instanceof Blob && file.size > 0) {
-    return {
-      file,
-      author: text(formData, 'image-author'),
-      // A checkbox sends its value only when it is ticked.
-      consent: formData.get('image-consent') === 'yes',
-    };
-  }
-  return formData.get('image-remove') === 'yes' ? 'remove' : null;
+  if (!(file instanceof Blob) || file.size === 0) return null;
+  return {
+    file,
+    author: text(formData, 'image-author'),
+    // A checkbox sends its value only when it is ticked.
+    consent: formData.get('image-consent') === 'yes',
+  };
 }
 
 function imageErrorText(error: unknown): string {
@@ -210,11 +219,18 @@ async function handleSubmissionAction(handle: typeof approveSubmission, submissi
     // Another Organizer got there first: the list, shown again, no longer has it. An edit or
     // an image may still be there, changed by its author, so the list says to look again.
     else if (!(error instanceof SubmissionGone)) throw error;
-    else if (submission.kind !== 'new-place') query.set('notice', 'edit-changed' satisfies SubmissionNotice);
+    // So may a new Place, when its author has changed the image sent with it.
+    else if (submission.kind !== 'new-place' || (await stillWaits(client, submission.placeId))) {
+      query.set('notice', 'edit-changed' satisfies SubmissionNotice);
+    }
   }
   // An approved Place joins the map in the layout; an approved edit may rename or move one.
   revalidatePath('/', 'layout');
   redirect(query.size ? `/submissions?${query}` : '/submissions');
+}
+
+async function stillWaits(client: SupabaseClient, placeId: string): Promise<boolean> {
+  return (await placeAfterRefusal(client, placeId))?.status === 'pending';
 }
 
 export async function approveSubmissionAction(submission: SubmissionRef): Promise<void> {

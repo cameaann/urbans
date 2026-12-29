@@ -1129,6 +1129,10 @@ body {
   margin: 10px 6px;
 }
 
+.image-needs-address {
+  margin: 10px 10px 4px;
+}
+
 /* The suggested image: a small picture beside the words. */
 .suggested-image {
   display: flex;

@@ -2,6 +2,7 @@ import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import sharp from 'sharp';
 import { PLACE_IMAGE_MAX_SIDE, PLACE_IMAGE_MAX_UPLOAD_BYTES, TOO_LARGE } from '@/lib/image-size';
 import {
+  addPlace,
   deletePlaceImageFile,
   newPlaceImagePath,
   NO_DATA_FOUND,
@@ -9,7 +10,9 @@ import {
   PLACE_IMAGES_BUCKET,
   refusedOr,
   UUID_PATTERN,
+  rejectSubmission,
   WriteRefused,
+  type NewPlace,
   type WriteOutcome,
 } from '@/lib/place-library';
 
@@ -59,11 +62,48 @@ export async function setPlaceImage(
   placeId: string,
   image: NewPlaceImage,
 ): Promise<{ outcome: WriteOutcome }> {
+  return storePlaceImage(client, placeId, await checkedImage(image));
+}
+
+/**
+ * Adds a Place together with its image, as one submission when a Participant sends them
+ * (ADR-0009). An image that will not do is refused before the Place is added, so a mistake in
+ * either adds nothing. `imageSaved` is false if storing the image failed after that: the Place
+ * is there, and its image can be added by editing it.
+ */
+export async function addPlaceWithImage(
+  client: SupabaseClient,
+  place: NewPlace,
+  image: NewPlaceImage,
+): Promise<{ placeId: string; outcome: WriteOutcome; imageSaved: boolean }> {
+  const checked = await checkedImage(image);
+  const added = await addPlace(client, place);
+  try {
+    await storePlaceImage(client, added.placeId, checked);
+    return { ...added, imageSaved: true };
+  } catch (error) {
+    console.error('The Place was added, but saving its image failed:', error);
+    return { ...added, imageSaved: false };
+  }
+}
+
+/** An image ready to store: its file reduced, its author's name tidied, its confirmation given. */
+type CheckedImage = { reduced: Buffer; author: string };
+
+async function checkedImage(image: NewPlaceImage): Promise<CheckedImage> {
   const author = image.author.normalize('NFC').trim().replace(/\s+/g, ' ');
   if (image.file.size === 0) throw new InvalidPlaceImage(NEEDS_IMAGE);
   if (author === '') throw new InvalidPlaceImage(NEEDS_AUTHOR);
   if (image.consent !== true) throw new InvalidPlaceImage(NEEDS_CONSENT);
   if (image.file.size > PLACE_IMAGE_MAX_UPLOAD_BYTES) throw new InvalidPlaceImage(TOO_LARGE);
+  return { reduced: await reducedImage(new Uint8Array(await image.file.arrayBuffer())), author };
+}
+
+async function storePlaceImage(
+  client: SupabaseClient,
+  placeId: string,
+  { reduced, author }: CheckedImage,
+): Promise<{ outcome: WriteOutcome }> {
   // The path starts with the Place's id, which the database checks; a malformed id is no Place.
   if (!UUID_PATTERN.test(placeId)) throw new WriteRefused(ADD_IMAGE);
 
@@ -73,7 +113,6 @@ export async function setPlaceImage(
   const { data: isOrganizer, error: roleError } = await client.rpc('is_organizer');
   if (roleError) throw roleError;
 
-  const reduced = await reducedImage(new Uint8Array(await image.file.arrayBuffer()));
   const bucket = isOrganizer ? PLACE_IMAGES_BUCKET : PENDING_PLACE_IMAGES_BUCKET;
   // A pending file is in its uploader's folder: that is how Storage knows whose it is.
   const path = isOrganizer ? newPlaceImagePath(placeId) : `${auth.user.id}/${newPlaceImagePath(placeId)}`;
@@ -87,7 +126,8 @@ export async function setPlaceImage(
     place_id: placeId,
     new_path: path,
     author,
-    author_consent: image.consent,
+    // checkedImage lets no image through without it.
+    author_consent: true,
   });
   if (error) {
     // The image was not saved, so its file is of no use.
@@ -95,6 +135,7 @@ export async function setPlaceImage(
     throw imageRefusedOr(error, ADD_IMAGE);
   }
   if (previous) await deletePlaceImageFile(client, previous as string, bucket);
+  if (isOrganizer) await dropImageOfPendingPlace(client, placeId);
   return { outcome: isOrganizer ? 'applied' : 'submitted' };
 }
 
@@ -108,6 +149,21 @@ export async function removePlaceImage(client: SupabaseClient, placeId: string):
   const { data: previous, error } = await client.rpc('remove_place_image', { place_id: placeId });
   if (error) throw imageRefusedOr(error, REMOVE_IMAGE);
   if (previous) await deletePlaceImageFile(client, previous as string);
+  await dropImageOfPendingPlace(client, placeId);
+}
+
+/**
+ * While a Place waits, the image its author sent is the one its form shows. An Organizer who
+ * replaces or removes that image has decided on it, so it does not come back on approval.
+ */
+async function dropImageOfPendingPlace(client: SupabaseClient, placeId: string): Promise<void> {
+  const { data, error } = await client
+    .from('place_image_submissions')
+    .select('id, places!inner (status)')
+    .eq('place_id', placeId)
+    .eq('places.status', 'pending');
+  if (error) throw error;
+  for (const { id } of data) await rejectSubmission(client, { kind: 'image', imageId: id });
 }
 
 /**

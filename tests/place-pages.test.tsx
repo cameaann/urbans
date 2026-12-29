@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import { setPlaceImage } from '@/lib/place-image';
 import { addPlace, approveSubmission, listSubmissions, rejectSubmission, updatePlace } from '@/lib/place-library';
-import { NOT_SAVED_NOTICE, refusedChangeText } from '@/app/(map)/current-person';
+import { IMAGE_NOT_SAVED_NOTICE, NOT_SAVED_NOTICE, refusedChangeText } from '@/app/(map)/current-person';
 import PlacePage from '@/app/(map)/places/[id]/page';
 import SubmissionsPage from '@/app/(map)/submissions/page';
 import { deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
@@ -109,10 +109,10 @@ describe('a pending edit to an approved Place', () => {
   it('is marked on the card for its author, and not for another Participant', async () => {
     const { placeId } = await suggestedSeating();
 
-    expect(textOf(await placePage(placeId))).toContain('Your suggestion: Yes , waiting for approval');
+    expect(textOf(await placePage(placeId))).toContain('New value you suggested: Yes , waiting for approval');
 
     signedIn = await participantClient();
-    expect(textOf(await placePage(placeId))).not.toContain('Your suggestion');
+    expect(textOf(await placePage(placeId))).not.toContain('you suggested');
   });
 
   it('is in the submissions list with what would change, for an Organizer to approve or reject', async () => {
@@ -125,6 +125,57 @@ describe('a pending edit to an approved Place', () => {
     expect(html).toContain(`aria-label="Approve the change to ${name}"`);
     expect(html).toContain(`aria-label="Reject the change to ${name}"`);
     expect(textOf(html)).toContain('Somewhere to sit: Not known yet → to Yes');
+  });
+});
+
+const submissionsPage = async () => renderToStaticMarkup(await SubmissionsPage({ searchParams: Promise.resolve({}) }));
+
+describe('an address a Participant suggested', () => {
+  it('is named as an address in their submissions, and shown next to the old one to an Organizer', async () => {
+    const { placeId } = await ownPendingPlace();
+    const organizer = await organizerClient();
+    await approveSubmission(organizer, { kind: 'new-place', placeId });
+    await updatePlace(signedIn, placeId, { address: 'Uusikatu 2, 00100 Helsinki' });
+
+    expect(textOf(await submissionsPage())).toContain(
+      'New address you suggested: Uusikatu 2, 00100 Helsinki , waiting for approval',
+    );
+
+    signedIn = organizer;
+    expect(textOf(await submissionsPage())).toContain('Address: Testikatu 1, 00100 Helsinki → to Uusikatu 2, 00100 Helsinki');
+  });
+});
+
+describe('a new Place sent with an image', () => {
+  it('is one submission with the image in it, and the image is on its card', async () => {
+    const { placeId, name } = await ownPendingPlace();
+    const bytes = await sharp({ create: { width: 300, height: 200, channels: 3, background: '#7a9ac4' } }).jpeg().toBuffer();
+    await setPlaceImage(signedIn, placeId, {
+      file: new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }),
+      author: 'Mikko',
+      consent: true,
+    });
+
+    const card = await placePage(placeId);
+    expect(card).toContain('/pending-place-images/');
+    expect(textOf(card)).not.toContain('you suggested');
+    expect(textOf(await placePage(placeId, IMAGE_NOT_SAVED_NOTICE))).not.toContain('was not saved');
+
+    const organizer = await organizerClient();
+    signedIn = organizer;
+    expect(await placePage(placeId)).toContain('/pending-place-images/');
+    const html = await submissionsPage();
+    expect(html).toContain(`alt="Suggested image of ${name}"`);
+    expect(html).toContain(`aria-label="Approve ${name}"`);
+    expect(html).not.toContain(`aria-label="Approve the image of ${name}"`);
+    // Rejecting the Place deletes the image and its file too.
+    await rejectSubmission(organizer, { kind: 'new-place', placeId });
+  });
+
+  it('says so on its page when the image could not be saved', async () => {
+    const { placeId } = await ownPendingPlace();
+
+    expect(textOf(await placePage(placeId, IMAGE_NOT_SAVED_NOTICE))).toContain('The Place was added, but its image was not saved.');
   });
 });
 
@@ -144,13 +195,11 @@ describe('an image a Participant suggested for an approved Place', () => {
     return { placeId, name, organizer, cleanUp };
   }
 
-  const submissionsPage = async () => renderToStaticMarkup(await SubmissionsPage({ searchParams: Promise.resolve({}) }));
-
   it('is marked on the card for its author, and not for another Participant', async () => {
     const { placeId, cleanUp } = await suggestedImage();
 
     const html = await placePage(placeId);
-    expect(textOf(html)).toContain('Your suggestion: this image by Mikko , waiting for approval');
+    expect(textOf(html)).toContain('New image you suggested, by Mikko , waiting for approval');
     expect(html).toContain('/pending-place-images/');
 
     signedIn = await participantClient();

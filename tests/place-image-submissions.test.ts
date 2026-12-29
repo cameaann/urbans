@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it } from 'vitest';
 import { signedInPerson } from '@/lib/people';
-import { InvalidPlaceImage, NEEDS_AUTHOR, NEEDS_CONSENT, setPlaceImage } from '@/lib/place-image';
+import { InvalidPlaceImage, NEEDS_AUTHOR, NEEDS_CONSENT, removePlaceImage, setPlaceImage } from '@/lib/place-image';
 import {
   addPlace,
   approveSubmission,
@@ -16,6 +16,7 @@ import {
   SubmissionGone,
   WriteRefused,
   type ImageSubmission,
+  type NewPlaceSubmission,
 } from '@/lib/place-library';
 import { anonymousClient, deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
 
@@ -189,6 +190,17 @@ describe('a Participant suggests a Place image', () => {
     }
   });
 
+  it('is refused for a Place without an address, and nothing is stored', async () => {
+    const { placeId } = await approvedPlace();
+    await serviceRoleClient().from('places').update({ address: null }).eq('id', placeId);
+    const { client, id } = await participant();
+
+    const refused = setPlaceImage(client, placeId, { file: await photo(), author: 'Mikko', consent: true });
+    await expect(refused).rejects.toThrow('once this Place has an address');
+
+    expect(await filesIn(PENDING_PLACE_IMAGES_BUCKET, `${id}/${placeId}`)).toEqual([]);
+  });
+
   it('is refused for a reader with no login', async () => {
     const { placeId } = await approvedPlace();
 
@@ -265,12 +277,77 @@ describe('a Participant adds an image to their own Place that still waits', () =
     return { author, placeId, outcome };
   }
 
-  it('waits as a submission of its own', async () => {
+  /** The Place as this Organizer sees it in the list, image included. */
+  async function submissionOf(organizer: SupabaseClient, placeId: string): Promise<NewPlaceSubmission> {
+    const found = (await listSubmissions(organizer)).filter((s) => s.placeId === placeId);
+    expect(found.map((s) => s.kind)).toEqual(['new-place']);
+    return found[0] as NewPlaceSubmission;
+  }
+
+  it('waits as one submission with the Place', async () => {
     const { author, placeId, outcome } = await pendingPlaceWithImage();
 
     expect(outcome).toBe('submitted');
-    expect((await listSubmissions(author.client)).map((s) => s.kind)).toEqual(['new-place', 'image']);
-    expect(await onlyImageFor(await organizerClient(), placeId)).toMatchObject({ imageAuthor: 'Mikko', current: null });
+    for (const reader of [author.client, await organizerClient()]) {
+      expect((await submissionOf(reader, placeId)).image).toMatchObject({ imageAuthor: 'Mikko', current: null });
+    }
+  });
+
+  it('is published with the Place by one approval, and its waiting file is deleted', async () => {
+    const { author, placeId } = await pendingPlaceWithImage();
+    const organizer = await organizerClient();
+    const { image } = await submissionOf(organizer, placeId);
+
+    await approveSubmission(organizer, { kind: 'new-place', placeId, imageId: image!.imageId });
+
+    expect(await getPlace(anonymousClient(), placeId)).toMatchObject({ status: 'approved', image: { author: 'Mikko' } });
+    expect(await publicFilesOf(placeId)).toHaveLength(1);
+    expect(await filesIn(PENDING_PLACE_IMAGES_BUCKET, `${author.id}/${placeId}`)).toEqual([]);
+    expect(await listSubmissions(author.client)).toEqual([]);
+  });
+
+  it('is not approved unseen: without naming it, or after its author changed it, the Place still waits', async () => {
+    const { author, placeId } = await pendingPlaceWithImage();
+    const organizer = await organizerClient();
+    const { image } = await submissionOf(organizer, placeId);
+    await setPlaceImage(author.client, placeId, { file: await photo(), author: 'Leena', consent: true });
+
+    for (const imageId of [undefined, image!.imageId, crypto.randomUUID(), 'not-an-id']) {
+      await expect(approveSubmission(organizer, { kind: 'new-place', placeId, imageId })).rejects.toThrow(SubmissionGone);
+    }
+
+    expect((await submissionOf(organizer, placeId)).image?.imageAuthor).toBe('Leena');
+    expect(await publicFilesOf(placeId)).toEqual([]);
+  });
+
+  it('is approved with the Place by Organizers alone', async () => {
+    const { author, placeId } = await pendingPlaceWithImage();
+    const { image } = await submissionOf(author.client, placeId);
+
+    for (const person of [author.client, await participantClient(), anonymousClient()]) {
+      const approval = approveSubmission(person, { kind: 'new-place', placeId, imageId: image!.imageId });
+      await expect(approval).rejects.toThrow(WriteRefused);
+    }
+
+    expect((await getPlace(author.client, placeId))?.status).toBe('pending');
+    expect(await publicFilesOf(placeId)).toEqual([]);
+  });
+
+  it('gives way to an Organizer’s decision on it while the Place waits', async () => {
+    const replaced = await pendingPlaceWithImage();
+    const removed = await pendingPlaceWithImage();
+    const organizer = await organizerClient();
+
+    await setPlaceImage(organizer, replaced.placeId, { file: await photo(), author: 'Anna', consent: true });
+    await removePlaceImage(organizer, removed.placeId);
+
+    for (const { author, placeId } of [replaced, removed]) {
+      expect((await submissionOf(organizer, placeId)).image).toBeNull();
+      expect(await filesIn(PENDING_PLACE_IMAGES_BUCKET, `${author.id}/${placeId}`)).toEqual([]);
+      await approveSubmission(organizer, { kind: 'new-place', placeId });
+    }
+    expect((await getPlace(organizer, replaced.placeId))?.image?.author).toBe('Anna');
+    expect((await getPlace(organizer, removed.placeId))?.image).toBeNull();
   });
 
   it('is deleted with its file when the Place is rejected', async () => {

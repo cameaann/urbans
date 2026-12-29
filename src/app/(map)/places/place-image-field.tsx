@@ -5,7 +5,7 @@ import { Icon } from '@/components/icons';
 import type { PlaceImage } from '@/lib/place-library';
 
 /**
- * The Place image inside the edit form (issues #11, #12): the image slot is the file picker, and the new image shows there at once. Once a file is chosen, its author's name
+ * The Place image inside a Place form, adding or editing (issues #11, #12): the image slot is the file picker, and the new image shows there at once. Once a file is chosen, its author's name
  * and the confirmation "I made this, or its author agreed to it being shown here" (ADR-0008)
  * unfold under it. An Organizer can mark the image there now for removal. Nothing is sent
  * until the form is.
@@ -17,14 +17,17 @@ export function PlaceImageField({
   image,
   isWaiting = false,
   canRemove,
+  optional = false,
   placeName,
   typedAuthor,
 }: {
   image: PlaceImage | null;
   /** Whether `image` is the Participant's own, sent before and waiting for an Organizer. */
   isWaiting?: boolean;
-  /** Whether to show the bin: Organizers only. */
+  /** Whether to show the bin: Organizers, and anyone on an image just chosen for a new Place. */
   canRemove: boolean;
+  /** Whether to say that the image may be left out. */
+  optional?: boolean;
   placeName: string;
   /** The author's name as typed before a failed save; the file itself is chosen again. */
   typedAuthor?: string;
@@ -81,7 +84,7 @@ export function PlaceImageField({
                 <Icon name="camera" size={20} />
               </span>
               <strong>Add an image</strong>
-              <span>A photo or a sketch of the Place</span>
+              <span>{optional && 'Optional. '}A photo or a sketch of the Place</span>
             </span>
           )}
         </label>
