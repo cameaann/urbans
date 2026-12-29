@@ -250,3 +250,22 @@ describe('the submissions list after an approval refused as a second copy of a P
     expect(textOf(html)).not.toContain('Open ');
   });
 });
+
+describe('the pencil for Past meetups', () => {
+  const PENCIL = 'aria-label="Edit Past meetups"';
+
+  it('is there only for an Organizer, and only at an approved Place', async () => {
+    const { placeId } = await ownPendingPlace();
+    const participant = signedIn;
+    const organizer = await organizerClient();
+
+    signedIn = organizer;
+    expect(await placePage(placeId)).not.toContain(PENCIL);
+
+    await approveSubmission(organizer, { kind: 'new-place', placeId });
+    expect(await placePage(placeId)).toContain(PENCIL);
+
+    signedIn = participant;
+    expect(await placePage(placeId)).not.toContain(PENCIL);
+  });
+});

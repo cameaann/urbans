@@ -89,5 +89,16 @@ export function canRemovePlaceImage(person: SignedInPerson | null): boolean {
   return person?.role === 'organizer';
 }
 
+/**
+ * Whether to show this person the controls that add and delete Past meetups at this Place:
+ * Organizers only, and only at an approved Place (ADR-0010).
+ */
+export function canEditPastMeetups(person: SignedInPerson | null, place: Pick<Place, 'status'>): boolean {
+  return person?.role === 'organizer' && place.status === 'approved';
+}
+
+/** What someone who may not add or delete a Past meetup is told. */
+export const ONLY_ORGANIZERS_EDIT_PAST_MEETUPS = 'Not saved: only Organizers can add or delete Past meetups.';
+
 /** What someone who may not remove a Place image is told. */
 export const ONLY_ORGANIZERS_REMOVE_IMAGES = 'Only Organizers can remove a Place image.';

@@ -348,6 +348,102 @@ body {
   color: #3c4440;
 }
 
+/* What an Organizer also gets: a pencil in the head, then a bin on each date and a form. */
+.past-meetups-head > div {
+  flex: 1;
+}
+
+.past-meetups-edit {
+  padding: 0;
+  border: 1px solid #d5dcd6;
+  cursor: pointer;
+}
+
+.past-meetups-edit:hover {
+  background: #eef2ee;
+}
+
+.past-meetups li button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -3px -2px -3px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #a3352a;
+  cursor: pointer;
+}
+
+.past-meetups li button:hover,
+.past-meetups li.chosen {
+  background: #fbeceb;
+}
+
+.past-meetups li:has(button) {
+  padding-right: 4px;
+}
+
+.meetup-confirm {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: #fbeceb;
+}
+
+.meetup-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #d5dcd6;
+}
+
+.meetup-form p,
+.meetup-confirm p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.meetup-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #3c4440;
+}
+
+.meetup-form .optional {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* 16px: a phone zooms the page in on a field with smaller text. */
+.meetup-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid #d5dcd6;
+  border-radius: 14px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.meetup-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.meetup-buttons .delete-button {
+  background: #a3352a;
+}
+
 .past-meetup-history-meta {
   margin: 0;
   font-size: 14px;

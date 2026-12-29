@@ -3,7 +3,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import type { PastMeetupFormResult } from '@/components/past-meetups';
 import { attributeChangeFromForm, attributesFromForm } from '@/components/place-card';
+import { addPastMeetup, deletePastMeetup, InvalidPastMeetup } from '@/lib/past-meetups';
 import { addPlaceWithImage, InvalidPlaceImage, removePlaceImage, setPlaceImage, type NewPlaceImage } from '@/lib/place-image';
 import {
   addPlace,
@@ -16,6 +18,7 @@ import {
   SubmissionGone,
   updatePlace,
   WriteRefused,
+  type CalendarDate,
   type Place,
   type PlaceAttributes,
   type PlaceFormValues,
@@ -25,6 +28,7 @@ import {
   CHANGES_NOT_SAVED,
   IMAGE_NOT_SAVED_NOTICE,
   NOT_SAVED_NOTICE,
+  ONLY_ORGANIZERS_EDIT_PAST_MEETUPS,
   ONLY_ORGANIZERS_REMOVE_IMAGES,
   refusedChangeText,
   SAVE_FAILED,
@@ -266,4 +270,41 @@ export async function setPlaceAttributeAction(placeId: string, formData: FormDat
   }
   // The layout too: a suggestion joins the count of submissions there.
   revalidatePath('/', 'layout');
+}
+
+/** Adds a Past meetup at a Place from its card; what was typed comes back with an error. */
+export async function addPastMeetupAction(
+  placeId: string,
+  _previous: PastMeetupFormResult,
+  formData: FormData,
+): Promise<PastMeetupFormResult> {
+  const client = await signedInClient(`/places/${placeId}`);
+  const typed = { date: text(formData, 'date'), instagramUrl: text(formData, 'instagram-url') };
+  try {
+    await addPastMeetup(client, placeId, typed);
+  } catch (error) {
+    return { error: pastMeetupErrorText(error), typed };
+  }
+  // The layout too: pages kept across navigations, such as "not visited for a while", show it.
+  revalidatePath('/', 'layout');
+  return { error: null };
+}
+
+/** Deletes the Past meetup at a Place on a date, from its card. Gives back why it was not deleted, or null. */
+export async function deletePastMeetupAction(placeId: string, date: CalendarDate): Promise<string | null> {
+  const client = await signedInClient(`/places/${placeId}`);
+  try {
+    await deletePastMeetup(client, placeId, date);
+  } catch (error) {
+    return pastMeetupErrorText(error);
+  }
+  revalidatePath('/', 'layout');
+  return null;
+}
+
+function pastMeetupErrorText(error: unknown): string {
+  if (error instanceof InvalidPastMeetup) return error.message;
+  if (error instanceof WriteRefused) return ONLY_ORGANIZERS_EDIT_PAST_MEETUPS;
+  console.error('Saving a Past meetup failed:', error);
+  return SAVE_FAILED;
 }

@@ -5,10 +5,10 @@ import { PlaceCard } from '@/components/place-card';
 import { changedFields, type ChangedField } from '@/components/place-change';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SignedInPerson } from '@/lib/people';
-import { formValuesOf, getPlace, imageOfPendingPlace, pendingEditBy, pendingImageBy, type Place, type PlaceImage } from '@/lib/place-library';
+import { formValuesOf, getPlace, helsinkiCalendarDate, imageOfPendingPlace, pendingEditBy, pendingImageBy, type Place, type PlaceImage } from '@/lib/place-library';
 import { sessionClient } from '@/lib/supabase-server';
-import { canEditPlace, currentPerson, editsAsSuggestion, IMAGE_NOT_SAVED_NOTICE, NOT_SAVED_NOTICE, refusedChangeText } from '../../current-person';
-import { setPlaceAttributeAction } from '../actions';
+import { canEditPastMeetups, canEditPlace, currentPerson, editsAsSuggestion, IMAGE_NOT_SAVED_NOTICE, NOT_SAVED_NOTICE, refusedChangeText } from '../../current-person';
+import { addPastMeetupAction, deletePastMeetupAction, setPlaceAttributeAction } from '../actions';
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -28,6 +28,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
     notFound();
   }
   const canEdit = canEditPlace(person);
+  const today = new Date();
   const [suggestedFields, suggestedImage, imageWithPlace] = await Promise.all([
     ownSuggestedFields(client, person, place),
     ownSuggestedImage(client, person, place),
@@ -49,11 +50,20 @@ export default async function PlacePage({ params, searchParams }: Props) {
       )}
       <PlaceCard
         place={{ ...place, image: imageWithPlace ?? place.image }}
-        today={new Date()}
+        today={today}
         suggestedFields={suggestedFields}
         suggestedImage={suggestedImage}
         setAttribute={canEdit ? setPlaceAttributeAction.bind(null, place.id) : undefined}
         editHref={canEdit ? `/places/${place.id}/edit` : undefined}
+        pastMeetupControls={
+          canEditPastMeetups(person, place)
+            ? {
+                add: addPastMeetupAction.bind(null, place.id),
+                remove: deletePastMeetupAction.bind(null, place.id),
+                today: helsinkiCalendarDate(today),
+              }
+            : undefined
+        }
       />
       {place.status === 'pending' && person?.role === 'organizer' && (
         <Link href="/submissions" className="primary-button panel-action">

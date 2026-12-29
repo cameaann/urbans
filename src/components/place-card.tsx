@@ -1,12 +1,10 @@
 import Link from 'next/link';
 import { Icon, type IconName } from '@/components/icons';
+import { PastMeetups, type PastMeetupControls } from '@/components/past-meetups';
 import type { ChangedField } from '@/components/place-change';
 import {
-  calendarDateText,
   isOutOfSeason,
   outdoorSeasonText,
-  pastMeetupsText,
-  type PastMeetup,
   type Place,
   type PlaceAttributes,
   type PlaceChange,
@@ -279,6 +277,7 @@ export function PlaceCard({
   today,
   setAttribute,
   editHref,
+  pastMeetupControls,
   suggestedFields = [],
   suggestedImage = null,
 }: {
@@ -288,6 +287,8 @@ export function PlaceCard({
   setAttribute?: SetAttributeAction;
   /** The page that edits the Place's name, point and description, for someone who may. */
   editHref?: string;
+  /** Adding and deleting Past meetups, for an Organizer. */
+  pastMeetupControls?: PastMeetupControls;
   /** What the person looking has suggested and an Organizer has not approved yet (ADR-0009). */
   suggestedFields?: ChangedField[];
   /** The image they have suggested, waiting too. */
@@ -354,57 +355,7 @@ export function PlaceCard({
         </p>
       )}
 
-      <PastMeetups pastMeetups={place.pastMeetups} />
+      <PastMeetups pastMeetups={place.pastMeetups} controls={pastMeetupControls} />
     </article>
-  );
-}
-
-/** The club's history at the Place: how many times, when last, and every date. */
-function PastMeetups({ pastMeetups }: { pastMeetups: PastMeetup[] }) {
-  // The library gives them newest first.
-  const last = pastMeetups[0];
-  return (
-    <section className="card-block past-meetups" aria-labelledby="past-meetups-heading">
-      <div className="past-meetups-head">
-        {last && (
-          <span className="past-meetups-count" aria-hidden="true">
-            {pastMeetups.length}
-          </span>
-        )}
-        <div>
-          <h2 id="past-meetups-heading">Past meetups</h2>
-          {last ? (
-            <>
-              <p className="past-meetups-last" aria-hidden="true">
-                last on {calendarDateText(last.date)}
-              </p>
-              <p className="visually-hidden">{pastMeetupsText(pastMeetups.length, last.date)}</p>
-            </>
-          ) : (
-            <p className="past-meetups-last">{pastMeetupsText(0, null)}</p>
-          )}
-        </div>
-      </div>
-      {last && (
-        <ul aria-label="Past meetups">
-          {pastMeetups.map((meetup) => (
-            <li key={meetup.date}>
-              <time dateTime={meetup.date}>{calendarDateText(meetup.date)}</time>
-              {meetup.instagramUrl && (
-                <a
-                  className="round-icon"
-                  href={meetup.instagramUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`${calendarDateText(meetup.date)} on Instagram`}
-                >
-                  <Icon name="instagram" size={13} />
-                </a>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   );
 }

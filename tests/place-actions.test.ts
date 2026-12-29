@@ -10,9 +10,22 @@ import {
   rejectSubmission,
   type PlaceFormValues,
 } from '@/lib/place-library';
-import { CHANGES_NOT_SAVED, ONLY_ORGANIZERS_REMOVE_IMAGES, refusedChangeText, SAVE_FAILED } from '@/app/(map)/current-person';
+import {
+  CHANGES_NOT_SAVED,
+  ONLY_ORGANIZERS_EDIT_PAST_MEETUPS,
+  ONLY_ORGANIZERS_REMOVE_IMAGES,
+  refusedChangeText,
+  SAVE_FAILED,
+} from '@/app/(map)/current-person';
 import { NEEDS_CONSENT } from '@/lib/place-image';
-import { addPlaceAction, approveSubmissionAction, editPlaceAction, setPlaceAttributeAction } from '@/app/(map)/places/actions';
+import {
+  addPastMeetupAction,
+  addPlaceAction,
+  approveSubmissionAction,
+  deletePastMeetupAction,
+  editPlaceAction,
+  setPlaceAttributeAction,
+} from '@/app/(map)/places/actions';
 import { deleteTestUsers, organizerClient, participantClient, serviceRoleClient } from './local-supabase';
 
 // The actions act as whoever the session cookies say; here, the client a test puts in.
@@ -333,5 +346,46 @@ describe('a Participant sends an image with the edit form of their pending Place
 
     expect(result.error).toBe(ONLY_ORGANIZERS_REMOVE_IMAGES);
     expect((await getPlace(signedIn, placeId))?.name).toBe(name);
+  });
+});
+
+describe('Past meetups from the card', () => {
+  async function approvedPlace() {
+    const { placeId } = await ownPendingPlace();
+    await approveSubmission(await organizerClient(), { kind: 'new-place', placeId });
+    return placeId;
+  }
+
+  function meetupForm(date: string, link = ''): FormData {
+    const form = new FormData();
+    form.set('date', date);
+    form.set('instagram-url', link);
+    return form;
+  }
+
+  it('are added and deleted by an Organizer, and the same date twice is refused with what was typed', async () => {
+    const placeId = await approvedPlace();
+    signedIn = await organizerClient();
+
+    expect(await addPastMeetupAction(placeId, NO_FORM_YET, meetupForm('2025-08-23'))).toEqual({ error: null });
+    expect((await getPlace(signedIn, placeId))?.pastMeetups).toEqual([{ date: '2025-08-23', instagramUrl: null }]);
+
+    const link = 'https://www.instagram.com/p/abc/';
+    expect(await addPastMeetupAction(placeId, NO_FORM_YET, meetupForm('2025-08-23', link))).toEqual({
+      error: 'The meetup on 23 Aug 2025 is already recorded here.',
+      typed: { date: '2025-08-23', instagramUrl: link },
+    });
+
+    expect(await deletePastMeetupAction(placeId, '2025-08-23')).toBeNull();
+    expect((await getPlace(signedIn, placeId))?.pastMeetups).toEqual([]);
+  });
+
+  it('are refused to a Participant, who is told why', async () => {
+    const placeId = await approvedPlace();
+
+    expect((await addPastMeetupAction(placeId, NO_FORM_YET, meetupForm('2025-08-23'))).error).toBe(
+      ONLY_ORGANIZERS_EDIT_PAST_MEETUPS,
+    );
+    expect(await deletePastMeetupAction(placeId, '2025-08-23')).toBe(ONLY_ORGANIZERS_EDIT_PAST_MEETUPS);
   });
 });
