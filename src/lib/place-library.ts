@@ -259,7 +259,7 @@ export class DuplicatePlace extends Error {
 // Postgres "insufficient_privilege": a missing grant, or a row-level security policy saying no.
 export const INSUFFICIENT_PRIVILEGE = '42501';
 // Postgres "unique_violation": here, the database's check against a second copy of a Place.
-const UNIQUE_VIOLATION = '23505';
+export const UNIQUE_VIOLATION = '23505';
 
 export function refusedOr(error: PostgrestError, what: string): Error {
   if (error.code === INSUFFICIENT_PRIVILEGE) return new WriteRefused(what, { cause: error });
@@ -944,7 +944,7 @@ const helsinkiDateParts = new Intl.DateTimeFormat('en', {
  * The date in Helsinki, where the club meets, as "YYYY-MM-DD".
  * Built from its parts: no locale writes that shape by a rule one can rely on.
  */
-function helsinkiCalendarDate(moment: Date): CalendarDate {
+export function helsinkiCalendarDate(moment: Date): CalendarDate {
   const parts = helsinkiDateParts.formatToParts(moment);
   const part = (type: 'year' | 'month' | 'day') => parts.find((p) => p.type === type)!.value;
   return `${part('year')}-${part('month')}-${part('day')}`;
@@ -994,7 +994,7 @@ function isNumberBetween(value: unknown, min: number, max: number): value is num
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 }
 
-function isCalendarDate(value: unknown): value is CalendarDate {
+export function isCalendarDate(value: unknown): value is CalendarDate {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   // Round-tripping through Date catches days that don't exist, such as 30 February.
   return new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
