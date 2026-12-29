@@ -38,20 +38,24 @@ export function canAddPlaces(person: SignedInPerson | null): boolean {
 }
 
 /**
- * Whether to show this person the controls that edit this Place. Row-level security decides
- * what is really allowed; this only keeps controls that would fail off the page.
+ * Whether to show this person the controls that edit a Place they can see: anyone signed in.
+ * The database decides what becomes of the change.
  * - An Organizer edits any Place, a pending one too, to fix a mistake before approving it.
  * - A Participant edits their own pending Place while it waits. A Participant can read a
  *   pending Place only if it is their own, so being able to see it is enough to know.
- *   Edits to approved Places arrive with pending edits (#10).
+ * - A Participant's changes to an approved Place are a suggestion (see editsAsSuggestion).
  */
-export function canEditPlace(person: SignedInPerson | null, place: Pick<Place, 'status'>): boolean {
-  if (!person) return false;
-  return person.role === 'organizer' || place.status === 'pending';
+export function canEditPlace(person: SignedInPerson | null): boolean {
+  return person !== null;
 }
 
-/** What a signed-in person who may not change a Place is told. */
-export const NOT_ALLOWED_TO_WRITE = 'Only Organizers can change approved Places for now.';
+/**
+ * Whether this person's changes to this Place wait for an Organizer as a pending edit, rather
+ * than being written to the Place: a Participant's, to an approved Place (ADR-0009).
+ */
+export function editsAsSuggestion(person: SignedInPerson | null, place: Pick<Place, 'status'>): boolean {
+  return person?.role === 'participant' && place.status === 'approved';
+}
 
 /** A refused change when what became of the Place could not be read. */
 export const CHANGES_NOT_SAVED = 'Your changes were not saved.';
@@ -60,9 +64,8 @@ export const CHANGES_NOT_SAVED = 'Your changes were not saved.';
  * Why a change to a Place was refused, from the Place as it is now: the page may have been
  * open while an Organizer approved or rejected it. `null`: the Place can no longer be read.
  */
-export function refusedChangeText(now: Pick<Place, 'status'> | null): string {
+export function refusedChangeText(now: object | null): string {
   if (!now) return 'Your changes were not saved: this Place is no longer here. An Organizer may have rejected it.';
-  if (now.status === 'approved') return `${CHANGES_NOT_SAVED} ${NOT_ALLOWED_TO_WRITE}`;
   return 'Your changes were not saved: you cannot change this Place.';
 }
 
@@ -72,16 +75,19 @@ export function refusedChangeText(now: Pick<Place, 'status'> | null): string {
  */
 export const NOT_SAVED_NOTICE = 'not-saved';
 
+/** The same, after a new Place was added but storing the image sent with it failed. */
+export const IMAGE_NOT_SAVED_NOTICE = 'image-not-saved';
+
 /** What a Place form says when saving failed for a reason the person cannot do anything about. */
 export const SAVE_FAILED = 'Not saved: something went wrong on our side. Please try again.';
 
 /**
- * Whether to show this person the controls that add, replace or remove a Place image. For now
- * only an Organizer's, which shows at once (issue #11); the database refuses anyone else.
+ * Whether to show this person the control that removes a Place image: Organizers only. Anyone
+ * who may edit a Place may add or replace its image; a Participant's waits for an Organizer.
  */
-export function canChangePlaceImage(person: SignedInPerson | null): boolean {
+export function canRemovePlaceImage(person: SignedInPerson | null): boolean {
   return person?.role === 'organizer';
 }
 
-/** What someone who may not change a Place image is told. */
-export const ONLY_ORGANIZERS_CHANGE_IMAGES = 'Only Organizers can add or change a Place image for now.';
+/** What someone who may not remove a Place image is told. */
+export const ONLY_ORGANIZERS_REMOVE_IMAGES = 'Only Organizers can remove a Place image.';

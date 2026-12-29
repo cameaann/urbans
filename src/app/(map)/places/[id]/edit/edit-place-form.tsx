@@ -3,23 +3,22 @@
 import Link from 'next/link';
 import { useActionState, useRef } from 'react';
 import { Icon } from '@/components/icons';
-import { INDOOR_OUTDOOR_FIELD, PlaceImageSlot, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
-import { PLACE_IMAGE_MAX_UPLOAD_BYTES, TOO_LARGE } from '@/lib/image-size';
-import type { Place, PlaceAttributes } from '@/lib/place-library';
-import { reducedInBrowser } from '@/lib/reduce-image-in-browser';
+import { INDOOR_OUTDOOR_FIELD, TILE_FIELDS, attributeFieldValue, type AttributeField } from '@/components/place-card';
+import type { Place, PlaceAttributes, PlaceImage } from '@/lib/place-library';
 import { PointFields } from '../../../point-picker';
 import type { PlaceFormResult } from '../../actions';
 import { addressHint, useLinkedAddress } from '../../linked-address';
 import { PlaceFormError } from '../../place-form';
+import { PlaceImageField } from '../../place-image-field';
+import { reduceFormImage } from '../../reduce-form-image';
 import { typedFromForm } from '../../typed-form';
-import { PlaceImageField } from './place-image-field';
 
 /** The form's state: the action's result, and how many times it was sent. */
 type EditFormState = PlaceFormResult & { attempt: number };
 
 /**
  * Editing a Place, laid out like its card so it is clear what changes where: the image
- * slot (an Organizer chooses the image right there, saved with the rest), the name, the address, indoor or outdoor, the description, and the same four tiles,
+ * slot (the image is chosen right there and sent with the rest), the name, the address, indoor or outdoor, the description, and the same four tiles,
  * each with Yes, No and "not known yet". The map cannot move the Place here: a stray click must
  * not change it. Its point moves only to the address typed, once that is found on the map.
  */
@@ -27,26 +26,24 @@ export function EditPlaceForm({
   place,
   action,
   cancelHref,
-  canChangeImage = false,
+  waitingImage = null,
+  canRemoveImage = false,
+  asSuggestion = false,
 }: {
   place: Place;
   action: (previous: PlaceFormResult, formData: FormData) => Promise<PlaceFormResult>;
   cancelHref: string;
-  /** Whether the image slot lets this person add, replace or remove the image: Organizers only. */
-  canChangeImage?: boolean;
+  /** The image this Participant has sent for the Place, still waiting for an Organizer. */
+  waitingImage?: PlaceImage | null;
+  /** Whether the image slot lets this person remove the image: Organizers only. */
+  canRemoveImage?: boolean;
+  /** Whether what is saved waits for an Organizer: a Participant's change to an approved Place. */
+  asSuggestion?: boolean;
 }) {
   const [result, formAction, pending] = useActionState(async (previous: EditFormState, formData: FormData) => {
     const attempt = previous.attempt + 1;
-    const file = formData.get('image');
-    if (file instanceof File && file.size > 0) {
-      const reduced = await reducedInBrowser(file);
-      // A request over Vercel's limit would be cut off before the server could say why.
-      if (reduced.size > PLACE_IMAGE_MAX_UPLOAD_BYTES) return { error: TOO_LARGE, typed: typedFromForm(formData), attempt };
-      formData.set('image', reduced);
-    } else {
-      // No file chosen: the browser would still send an empty one.
-      formData.delete('image');
-    }
+    const refused = await reduceFormImage(formData);
+    if (refused) return { error: refused, typed: typedFromForm(formData), attempt };
     return { ...(await action(previous, formData)), attempt };
   }, { error: null, attempt: 0 });
   // React empties a form's uncontrolled fields after each action, a failed one too; what
@@ -60,12 +57,15 @@ export function EditPlaceForm({
     <form action={formAction} className="place-card place-card-form">
       <PlaceFormError result={result} />
       <div className="card-block place-intro">
-        {canChangeImage ? (
-          // A new one after each save: the form's file field is emptied, so the preview goes too.
-          <PlaceImageField key={result.attempt} image={place.image} placeName={place.name} typedAuthor={result.typed?.imageAuthor} />
-        ) : (
-          <PlaceImageSlot image={place.image} placeName={place.name} />
-        )}
+        {/* A new one after each save: the form's file field is emptied, so the preview goes too. */}
+        <PlaceImageField
+          key={result.attempt}
+          image={waitingImage ?? place.image}
+          isWaiting={waitingImage !== null}
+          canRemove={canRemoveImage}
+          placeName={place.name}
+          typedAuthor={result.typed?.imageAuthor}
+        />
         <label htmlFor="place-name" className="visually-hidden">
           Name
         </label>
@@ -122,13 +122,18 @@ export function EditPlaceForm({
       {/* The point goes with the form; here it moves only with the address typed. */}
       <PointFields initial={place.point} editing />
 
+      {asSuggestion && (
+        <p className="form-hint suggestion-hint">
+          Others will see your changes once an Organizer approves them. Until then the Place stays as it is.
+        </p>
+      )}
       <div className="form-actions">
         {/* Leaves without saving: it only opens another page, so it is a link drawn as a button. */}
         <Link href={cancelHref} className="secondary-button">
           Cancel
         </Link>
         <button type="submit" disabled={pending || address.checking}>
-          {pending ? 'Saving…' : 'Save'}
+          {pending ? 'Saving…' : asSuggestion ? 'Suggest changes' : 'Save'}
         </button>
       </div>
     </form>

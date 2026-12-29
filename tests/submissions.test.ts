@@ -65,6 +65,7 @@ describe('a Participant adds a Place', () => {
       placeId,
       name,
       address: TEST_ADDRESS,
+      image: null,
       submittedOn: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
   });
@@ -132,8 +133,10 @@ describe('a Participant cannot write approved data (row-level security)', () => 
     const { placeId } = await addPlace(organizer, { name: `Test: approved ${crypto.randomUUID()}`, latitude: 60.21, longitude: 24.9, address: TEST_ADDRESS });
     created.push(placeId);
 
-    await expect(updatePlace(await participantClient(), placeId, { seating: true })).rejects.toThrow(WriteRefused);
+    // Row-level security skips the row, whatever is sent.
+    const { data } = await (await participantClient()).from('places').update({ seating: true }).eq('id', placeId).select('id');
 
+    expect(data).toEqual([]);
     expect((await getPlace(anonymousClient(), placeId))?.attributes.seating).toBeNull();
   });
 

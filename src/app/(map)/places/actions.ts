@@ -4,7 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { attributeChangeFromForm, attributesFromForm } from '@/components/place-card';
-import { InvalidPlaceImage, removePlaceImage, setPlaceImage, type NewPlaceImage } from '@/lib/place-image';
+import { addPlaceWithImage, InvalidPlaceImage, removePlaceImage, setPlaceImage, type NewPlaceImage } from '@/lib/place-image';
 import {
   addPlace,
   approveSubmission,
@@ -19,12 +19,13 @@ import {
   type Place,
   type PlaceAttributes,
   type PlaceFormValues,
+  type SubmissionRef,
 } from '@/lib/place-library';
 import {
   CHANGES_NOT_SAVED,
-  NOT_ALLOWED_TO_WRITE,
+  IMAGE_NOT_SAVED_NOTICE,
   NOT_SAVED_NOTICE,
-  ONLY_ORGANIZERS_CHANGE_IMAGES,
+  ONLY_ORGANIZERS_REMOVE_IMAGES,
   refusedChangeText,
   SAVE_FAILED,
   signedInClient,
@@ -56,9 +57,9 @@ export type PlaceFormResult = {
  */
 function formError(error: unknown, formData: FormData): PlaceFormResult {
   const typed = typedFromForm(formData);
-  if (error instanceof InvalidPlace) return { error: error.message, typed };
+  if (error instanceof InvalidPlace || error instanceof InvalidPlaceImage) return { error: error.message, typed };
   if (error instanceof DuplicatePlace) return { error: error.message, typed, existing: error.existing };
-  if (error instanceof WriteRefused) return { error: NOT_ALLOWED_TO_WRITE, typed };
+  if (error instanceof WriteRefused) return { error: CHANGES_NOT_SAVED, typed };
   console.error('Saving a Place failed:', error);
   return { error: SAVE_FAILED, typed };
 }
@@ -73,28 +74,34 @@ function coordinate(formData: FormData, name: string): number {
   return value === '' ? NaN : Number(value);
 }
 
+/** Adds a Place, with the image chosen in the form if there is one: then both wait for approval as one submission. */
 export async function addPlaceAction(_previous: PlaceFormResult, formData: FormData): Promise<PlaceFormResult> {
   const client = await signedInClient('/places/new');
+  const place = {
+    name: text(formData, 'name'),
+    address: text(formData, 'address'),
+    latitude: coordinate(formData, 'latitude'),
+    longitude: coordinate(formData, 'longitude'),
+  };
+  const image = newImageFromForm(formData);
   let placeId: string;
+  let imageSaved = true;
   try {
-    ({ placeId } = await addPlace(client, {
-      name: text(formData, 'name'),
-      address: text(formData, 'address'),
-      latitude: coordinate(formData, 'latitude'),
-      longitude: coordinate(formData, 'longitude'),
-    }));
+    if (image) ({ placeId, imageSaved } = await addPlaceWithImage(client, place, image));
+    else ({ placeId } = await addPlace(client, place));
   } catch (error) {
     return formError(error, formData);
   }
   // The layout lists Places for the map; it is kept across navigations unless told it changed.
   revalidatePath('/', 'layout');
-  redirect(`/places/${placeId}`);
+  redirect(`/places/${placeId}${imageSaved ? '' : `?notice=${IMAGE_NOT_SAVED_NOTICE}`}`);
 }
 
 /**
  * Saves the edit form. `openedWith` is what the form showed when it was opened, bound in
- * by the page, so only the fields this person changed are written. An Organizer's form also
- * sends the Place image: a new one with its author and confirmation, or the word to remove it.
+ * by the page, so only the fields this person changed are written. The form may also send the
+ * Place image: a new one with its author and confirmation (a Participant's waits for approval),
+ * or, from an Organizer, the word to remove it.
  * The image goes first, since it can fail for reasons of its own (a file that is not an image,
  * say): then nothing is saved and the form says why.
  */
@@ -121,7 +128,10 @@ export async function editPlaceAction(
       if (imageChange === 'remove') await removePlaceImage(client, placeId);
       else await setPlaceImage(client, placeId, imageChange);
     } catch (error) {
-      return { error: imageErrorText(error), typed: typedFromForm(formData) };
+      const typed = typedFromForm(formData);
+      if (!(error instanceof WriteRefused)) return { error: imageErrorText(error), typed };
+      const refused = imageChange === 'remove' ? ONLY_ORGANIZERS_REMOVE_IMAGES : await whyEditRefused(client, placeId);
+      return { error: refused, typed };
     }
     // Saved now: if the rest is refused below, the form shows the new image as the one there.
     revalidatePath('/', 'layout');
@@ -140,24 +150,26 @@ export async function editPlaceAction(
 
 /**
  * The image change the edit form sends, if any: a chosen file with its author and confirmation,
- * or "remove" for the image there now. Only an Organizer's form has these fields.
+ * or "remove" for the image there now.
  */
 function imageChangeFromForm(formData: FormData): NewPlaceImage | 'remove' | null {
+  return newImageFromForm(formData) ?? (formData.get('image-remove') === 'yes' ? 'remove' : null);
+}
+
+/** The image chosen in a Place form, with its author and confirmation, or null if none was. */
+function newImageFromForm(formData: FormData): NewPlaceImage | null {
   const file = formData.get('image');
-  if (file instanceof Blob && file.size > 0) {
-    return {
-      file,
-      author: text(formData, 'image-author'),
-      // A checkbox sends its value only when it is ticked.
-      consent: formData.get('image-consent') === 'yes',
-    };
-  }
-  return formData.get('image-remove') === 'yes' ? 'remove' : null;
+  if (!(file instanceof Blob) || file.size === 0) return null;
+  return {
+    file,
+    author: text(formData, 'image-author'),
+    // A checkbox sends its value only when it is ticked.
+    consent: formData.get('image-consent') === 'yes',
+  };
 }
 
 function imageErrorText(error: unknown): string {
   if (error instanceof InvalidPlaceImage) return error.message;
-  if (error instanceof WriteRefused) return ONLY_ORGANIZERS_CHANGE_IMAGES;
   console.error('Saving a Place image failed:', error);
   return SAVE_FAILED;
 }
@@ -186,15 +198,16 @@ async function whyEditRefused(client: SupabaseClient, placeId: string): Promise<
  * The `notice` the submissions page is opened with after an approval, a rejection or a change
  * that did not go through. Fixed words in the URL, never the text itself, as NOT_SAVED_NOTICE.
  * `gone`: a change to a Place that is no longer there, for example one an Organizer rejected.
+ * `edit-changed`: a pending edit or image that was handled, or changed by its author, since the list was shown.
  */
-export type SubmissionNotice = 'already-on-map' | 'not-allowed' | 'gone';
+export type SubmissionNotice = 'already-on-map' | 'not-allowed' | 'gone' | 'edit-changed';
 
 /** Approves or rejects a submission from the submissions list, then shows the list again. */
-async function handleSubmissionAction(handle: typeof approveSubmission, placeId: string): Promise<void> {
+async function handleSubmissionAction(handle: typeof approveSubmission, submission: SubmissionRef): Promise<void> {
   const client = await signedInClient('/submissions');
   const query = new URLSearchParams();
   try {
-    await handle(client, { kind: 'new-place', placeId });
+    await handle(client, submission);
   } catch (error) {
     if (error instanceof DuplicatePlace) {
       query.set('notice', 'already-on-map' satisfies SubmissionNotice);
@@ -203,23 +216,35 @@ async function handleSubmissionAction(handle: typeof approveSubmission, placeId:
     } else if (error instanceof WriteRefused) {
       query.set('notice', 'not-allowed' satisfies SubmissionNotice);
     }
-    // Another Organizer got there first: the list, shown again, no longer has it.
+    // Another Organizer got there first: the list, shown again, no longer has it. An edit or
+    // an image may still be there, changed by its author, so the list says to look again.
     else if (!(error instanceof SubmissionGone)) throw error;
+    // So may a new Place, when its author has changed the image sent with it.
+    else if (submission.kind !== 'new-place' || (await stillWaits(client, submission.placeId))) {
+      query.set('notice', 'edit-changed' satisfies SubmissionNotice);
+    }
   }
-  // An approved Place joins the map in the layout.
+  // An approved Place joins the map in the layout; an approved edit may rename or move one.
   revalidatePath('/', 'layout');
   redirect(query.size ? `/submissions?${query}` : '/submissions');
 }
 
-export async function approveSubmissionAction(placeId: string): Promise<void> {
-  await handleSubmissionAction(approveSubmission, placeId);
+async function stillWaits(client: SupabaseClient, placeId: string): Promise<boolean> {
+  return (await placeAfterRefusal(client, placeId))?.status === 'pending';
 }
 
-export async function rejectSubmissionAction(placeId: string): Promise<void> {
-  await handleSubmissionAction(rejectSubmission, placeId);
+export async function approveSubmissionAction(submission: SubmissionRef): Promise<void> {
+  await handleSubmissionAction(approveSubmission, submission);
 }
 
-/** Sets one attribute of a Place from its card, leaving the others as they are. */
+export async function rejectSubmissionAction(submission: SubmissionRef): Promise<void> {
+  await handleSubmissionAction(rejectSubmission, submission);
+}
+
+/**
+ * Sets one attribute of a Place from its card, leaving the others as they are. A Participant's
+ * change to an approved Place becomes a suggestion, which the card then shows on that tile.
+ */
 export async function setPlaceAttributeAction(placeId: string, formData: FormData): Promise<void> {
   const from = `/places/${placeId}`;
   const client = await signedInClient(from);
@@ -235,10 +260,10 @@ export async function setPlaceAttributeAction(placeId: string, formData: FormDat
       revalidatePath('/', 'layout');
       redirect(`/submissions?notice=${'gone' satisfies SubmissionNotice}`);
     }
-    // No longer allowed (for example approved meanwhile, or no longer an Organizer): show the
-    // Place as it is now, without the controls, with a line saying the change was not saved.
+    // Not allowed: show the Place as it is now, with a line saying the change was not saved.
     revalidatePath(from);
     redirect(`${from}?notice=${NOT_SAVED_NOTICE}`);
   }
-  revalidatePath(from);
+  // The layout too: a suggestion joins the count of submissions there.
+  revalidatePath('/', 'layout');
 }

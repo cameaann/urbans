@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Icon, type IconName } from '@/components/icons';
+import type { ChangedField } from '@/components/place-change';
 import {
   calendarDateText,
   isOutOfSeason,
@@ -60,7 +61,33 @@ function kindAndSeasonText({ indoorOutdoor }: PlaceAttributes): string {
   return 'Indoor or outdoor not known yet';
 }
 
-function AttributeTile({ tile, setAttribute }: { tile: Tile; setAttribute?: SetAttributeAction }) {
+/** What a suggestion is for, so nobody takes it for another one. An attribute's name is right beside its note. */
+export const SUGGESTED_TEXT: Partial<Record<ChangedField['field'], string>> = {
+  name: 'New name',
+  address: 'New address',
+  description: 'New description',
+  point: 'New point on the map',
+};
+
+/** What this person suggested for one field, which only they see until an Organizer approves it. */
+function SuggestionNote({ suggested }: { suggested: ChangedField | undefined }) {
+  if (!suggested) return null;
+  return (
+    <p className="suggestion-note">
+      {SUGGESTED_TEXT[suggested.field] ?? 'New value'} you suggested: <strong>{suggested.to}</strong>, waiting for approval
+    </p>
+  );
+}
+
+function AttributeTile({
+  tile,
+  setAttribute,
+  suggested,
+}: {
+  tile: Tile;
+  setAttribute?: SetAttributeAction;
+  suggested?: ChangedField;
+}) {
   const text = STATE_TEXT[tile.state];
   return (
     <li className={`tile tile-${tile.state}`}>
@@ -70,7 +97,8 @@ function AttributeTile({ tile, setAttribute }: { tile: Tile; setAttribute?: SetA
         {text.shown}
       </span>
       <span className="visually-hidden">: {text.spoken}</span>
-      {setAttribute && (
+      <SuggestionNote suggested={suggested} />
+      {setAttribute && !suggested && (
         <AttributeChoices
           action={setAttribute}
           attribute={tile.attribute}
@@ -211,7 +239,7 @@ function AttributeChoices({
 
 /**
  * The image at the top of the card, always with its author's name (ADR-0008), or a shorter
- * empty slot. It is only shown here: an Organizer adds, replaces or removes it in the edit form.
+ * empty slot. It is only shown here: it is changed in the edit form.
  */
 export function PlaceImageSlot({ image, placeName }: { image: PlaceImage | null; placeName: string }) {
   if (!image) {
@@ -233,12 +261,26 @@ export function PlaceImageSlot({ image, placeName }: { image: PlaceImage | null;
   );
 }
 
+/** The image this person suggested, small under the current one, which stays until an Organizer approves it. */
+function SuggestedImageNote({ image }: { image: PlaceImage }) {
+  return (
+    <div className="suggestion-note suggested-image">
+      <img src={image.url} alt="" />
+      <p>
+        New image you suggested, <strong>by {image.author}</strong>, waiting for approval
+      </p>
+    </div>
+  );
+}
+
 /** The Place card: image slot, name, indoor or outdoor with its season, attribute tiles, description, Past meetups. */
 export function PlaceCard({
   place,
   today,
   setAttribute,
   editHref,
+  suggestedFields = [],
+  suggestedImage = null,
 }: {
   place: Place;
   today: Date;
@@ -246,12 +288,18 @@ export function PlaceCard({
   setAttribute?: SetAttributeAction;
   /** The page that edits the Place's name, point and description, for someone who may. */
   editHref?: string;
+  /** What the person looking has suggested and an Organizer has not approved yet (ADR-0009). */
+  suggestedFields?: ChangedField[];
+  /** The image they have suggested, waiting too. */
+  suggestedImage?: PlaceImage | null;
 }) {
   const tiles = tilesFor(place.attributes);
+  const suggested = (field: ChangedField['field']) => suggestedFields.find((changed) => changed.field === field);
   return (
     <article className="place-card">
       <div className="card-block place-intro">
         <PlaceImageSlot image={place.image} placeName={place.name} />
+        {suggestedImage && <SuggestedImageNote image={suggestedImage} />}
         {/* Only its author and Organizers can see a pending Place; the mark tells them it is not public yet. */}
         {place.status === 'pending' && <p className="waiting-mark">Waiting for approval</p>}
         <div className="place-title">
@@ -263,11 +311,14 @@ export function PlaceCard({
             </Link>
           )}
         </div>
+        <SuggestionNote suggested={suggested('name')} />
         {/* Right under the name: what tells two Places of one name apart. */}
         {place.address && <address className="place-address">{place.address}</address>}
+        <SuggestionNote suggested={suggested('address')} />
+        <SuggestionNote suggested={suggested('point')} />
         <div className="place-kind">
           <p>{kindAndSeasonText(place.attributes)}</p>
-          {setAttribute && (
+          {setAttribute && !suggested('indoorOutdoor') && (
             <AttributeChoices
               action={setAttribute}
               attribute="indoorOutdoor"
@@ -277,7 +328,9 @@ export function PlaceCard({
             />
           )}
         </div>
+        <SuggestionNote suggested={suggested('indoorOutdoor')} />
         {place.description && <p className="description">{place.description}</p>}
+        <SuggestionNote suggested={suggested('description')} />
       </div>
 
       {isOutOfSeason(place.attributes.indoorOutdoor, today) && (
@@ -289,7 +342,7 @@ export function PlaceCard({
 
       <ul className="tiles" aria-label="Place attributes">
         {tiles.map((t) => (
-          <AttributeTile key={t.name} tile={t} setAttribute={setAttribute} />
+          <AttributeTile key={t.name} tile={t} setAttribute={setAttribute} suggested={suggested(t.attribute)} />
         ))}
       </ul>
       {tiles.some((t) => t.state === 'unknown') && (
